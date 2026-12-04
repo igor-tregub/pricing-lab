@@ -2,7 +2,7 @@
 
 A working prototype of the tools a pricing team at a money-transfer company uses to decide prices: a synthetic customer base, segmentation (rules and clustering), and **pre-registered, simulated pricing experiments with an honest statistical readout**, including a ground truth the analysis can be checked against.
 
-**Live demo:** _link added after the first deploy_ · **Run it locally:** `make dev` (below)
+**Live demo:** https://pricing-prototype-z9i1.onrender.com (free hosting: the first visit after a quiet spell takes about a minute while it wakes up and rebuilds the data) · **Run it locally:** `make dev` (below)
 
 ![Experiment readout](Docs/screenshots/experiment-readout.jpg)
 
