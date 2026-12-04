@@ -646,7 +646,7 @@ A "Trust checks" card on every new readout: a sample ratio check and a pre-perio
 - If wrong: with three variants and two metrics, one of six rows may show a difference by chance; the card says so.
 - Decided by: Claude.
 
-## [Task 24: CUPED-aware power](superpowers/plans/2026-12-03-pricing-prototype.md#task-24-cuped-aware-power) · PR to follow
+## [Task 24: CUPED-aware power](superpowers/plans/2026-12-03-pricing-prototype.md#task-24-cuped-aware-power) · [PR #6](https://github.com/igor-tregub/pricing-lab/pull/6)
 
 The power calculator plans with the CUPED variance and shows the plain plan next to it (decision 24).
 

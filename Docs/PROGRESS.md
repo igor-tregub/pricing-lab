@@ -449,7 +449,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 24: CUPED-aware power (2026-12-04)
 
-- **Branch / PR:** `task-24-cuped-power`, PR_LINK
+- **Branch / PR:** `task-24-cuped-power`, https://github.com/igor-tregub/pricing-lab/pull/6
 - **Built:**
   - `app/experiments/power.py`: `cuped_rho` (correlation of GP per customer between two back-to-back windows of history); `suggest_duration` plans with `sd × √(1 − ρ²)` and also returns `rho`, `variance_reduction`, `sd_cuped`, `duration_days_plain`, `required_per_arm_plain`.
   - Experiment form: "Suggested: N days with CUPED (variance −X%) … Without CUPED: M days."
