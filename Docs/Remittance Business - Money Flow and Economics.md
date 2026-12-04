@@ -6,30 +6,62 @@ Figures marked *estimate* are typical industry ranges, not any one company's num
 
 ## Overview
 
-A customer in London sends £350 to a family member in Warsaw. They see one transaction: pay in pounds, the recipient gets złoty minutes later. Behind it, two flows run at different speeds:
+A customer in Berlin sends €400 to a family member in Warsaw. They see one transaction: pay in euros, the recipient gets złoty minutes later. Behind it, two flows run at different speeds:
 
-- **Each transfer:** the company collects the customer's pounds in the UK and pays the recipient in złoty in Poland *from money it already holds there*. No money crosses the border at the moment of the transfer, which is how payouts can be near-instant.
-- **In bulk:** once a day or a few times a week, the company nets all its flows, converts currency with a bank or liquidity provider, and wires money abroad to top up the balances it pays out from (its *pre-funded float*).
+- **Each transfer:** the remittance company collects the customer's euros in Germany and pays the recipient in złoty in Poland *from money it already holds there* (its *pre-funded float*). No money crosses the border at the moment of the transfer, which is how payouts can be near-instant.
+- **In bulk:** once a day or a few times a week, the company converts the euros it has collected with an FX provider (usually a bank) and wires the złoty to Poland to top up the float.
 
-The company earns from what the customer pays above the mid-market cost of the money: a **fee** and an **FX margin** (a customer rate worse than the mid-market rate). It spends on collecting money, converting it, moving it, paying it out, checking it, and covering losses.
+The company earns from what the customer pays above the mid-market value of the money: a **fee** and an **FX margin** (a customer rate worse than the mid-market rate). It pays others to collect the money, check it, convert it, hold it abroad and pay it out.
 
-## The money flow
+## The money flow, step by step
+
+The example uses the prototype's DE→PL price (a €0.99 fee and a 40 bps FX margin) and an illustrative mid-market rate of 4.250 PLN per euro. The company's costs are illustrative too, chosen to add up to the prototype's DE→PL costs (€0.25 per transfer plus 15 bps).
 
 ```mermaid
-flowchart LR
-    subgraph each["Each transfer: what the customer sees"]
-        S["Sender<br/>pays amount + fee"] -->|"card, bank transfer<br/>or open banking"| C["Collection account<br/>send country<br/>COST: pay-in fees"]
-        C --> Q["Quote and checks<br/>EARNS: fee + FX margin<br/>COST: screening"]
-        Q --> P["Payout from local float<br/>receive country<br/>COST: payout fee"]
-        P -->|"bank, wallet<br/>or cash pickup"| R["Recipient<br/>gets amount × customer rate"]
+sequenceDiagram
+    autonumber
+    actor S as Sender in Germany
+    participant SB as Sender's bank
+    participant C as Remittance company
+    participant L as Bank in Poland,<br/>holds the company's float
+    actor R as Recipient in Poland
+    participant F as FX provider (a bank)
+
+    rect rgba(80, 140, 230, 0.12)
+    Note over S,R: Each transfer, in seconds or minutes
+    S->>C: Asks to send €400 to Poland
+    C-->>S: Quote: fee €0.99 and rate 4.233 PLN per €<br/>(mid-market is 4.250, the gap is the FX margin)
+    S->>SB: Pays €400.99 by bank transfer or open banking
+    SB->>C: €400.99 reaches the company's safeguarded account<br/>Company pays its bank €0.05 to receive it
+    C->>C: Sanctions and fraud checks<br/>Company pays screening tools €0.05
+    C->>L: Instructs payout of 1,693.20 PLN from its float
+    L->>R: 1,693.20 PLN arrives in the recipient's account<br/>Company pays the bank or payout partner €0.15
     end
-    subgraph bulk["In bulk: how the money really moves"]
-        SA["Safeguarded accounts<br/>send currency"] -->|"netted daily<br/>or weekly"| FX["FX trade with a bank<br/>or liquidity provider<br/>COST: wholesale spread"]
-        FX -->|"cross-border wire<br/>COST: wire fees"| F["Pre-funded float<br/>receive currency<br/>COST: capital tied up"]
+
+    rect rgba(140, 140, 140, 0.12)
+    Note over C,F: In bulk, once a day or a few times a week
+    C->>F: Sells the day's euros for złoty at close to mid-market<br/>Company pays a 0.10% spread (€0.40 on this transfer)
+    F->>L: Wires the złoty to top up the float<br/>Company pays for money waiting in the float (€0.10)<br/>and wire fees shared across all transfers
     end
-    C -.->|"customer funds held"| SA
-    F -.->|"funds payouts"| P
 ```
+
+**Who pays whom, for this one transfer**
+
+| Item | Amount | Paid by | Paid to |
+|---|---|---|---|
+| What the sender pays | €400.99 | Sender | Remittance company |
+| What the recipient gets | 1,693.20 PLN, worth €398.40 at mid-market | Remittance company (from its float) | Recipient |
+| **Sender's total cost** | **€2.59** (fee €0.99 + FX margin €1.60) | Sender | Remittance company: this is its revenue |
+| Receiving the payment | €0.05 | Remittance company | Its bank in Germany |
+| Sanctions and fraud checks | €0.05 | Remittance company | Screening providers |
+| Payout | €0.15 | Remittance company | Bank or payout partner in Poland |
+| FX spread | €0.40 (0.10%) | Remittance company | FX provider |
+| Cost of the float, wire fees and fraud allowance | €0.20 (0.05%) | Remittance company | Lenders or its own capital; banks; fraud losses |
+| **Company's gross profit** | **€1.74** (€2.59 − €0.85) | | |
+
+The €1.74 is what the prototype's formula gives for €400 on DE→PL: €0.99 + €400 × 40 bps − (€0.25 + €400 × 15 bps). The fixed costs (€0.25: receiving, checks, payout) and the percentage costs (15 bps: FX spread, float and other) are the prototype's `cost_fixed_eur` and `cost_bps`.
+
+The sender's own bank may charge the sender for the outgoing payment; that is the sender's cost, not the company's, and is usually zero for a euro payment within the EU. Card funding would add a percentage card fee paid by the company to its card acquirer (see the next section).
 
 ## Costs at each step
 
@@ -37,7 +69,7 @@ flowchart LR
 |---|---|---|---|
 | 1. Pay-in | The customer funds the transfer | Card acceptance (interchange, scheme and acquirer fees) or bank and open-banking fees | Consumer card interchange is capped at 0.2% (debit) and 0.3% (credit) within the EU, and within the UK; all-in card cost is higher once scheme and acquirer fees are added, roughly 0.3–1.5%. UK cards used at EEA merchants online are no longer capped and carry 1.15–1.5% interchange. Bank transfer and open banking: a few cents per payment. |
 | 2. Checks | Identity checks at sign-up; sanctions and fraud screening on every transfer | Identity verification vendors, screening tools, compliance staff | Identity check: roughly €0.5–2 per customer, once. Screening: cents per transfer, plus staff time on alerts. |
-| 3. FX | Currency is bought from a bank or liquidity provider | The wholesale spread over the mid-market rate | A few bps for liquid pairs (GBP/EUR, EUR/PLN); tens to hundreds of bps for less liquid ones (NGN, UAH). |
+| 3. FX | Currency is bought from a bank or liquidity provider | The wholesale spread over the mid-market rate | A few bps to about 10 bps for liquid pairs (GBP/EUR, EUR/PLN); tens to hundreds of bps for less liquid ones (NGN, UAH). |
 | 4. Moving money | Bulk wires top up floats abroad | Wire fees; the cost of capital tied up in floats | Wire fees are fixed per wire and spread over thousands of transfers. Float cost is roughly the interest rate × the days money sits in the float. |
 | 5. Payout | A local partner or the company's own access to local payment systems pays the recipient | Per-payout fee; cash agents' commission | Bank or wallet payout over local rails: cents to about €1. Cash pickup: higher, often a share of the amount. |
 | 6. Losses and service | Fraud, chargebacks, failed payouts, customer support | Fraud write-offs, chargeback fees, refunds, support staff | A small share of volume on average, concentrated in new customers and card funding. |
