@@ -8,8 +8,10 @@ Figures marked *estimate* are typical industry ranges, not any one company's num
 
 A customer in Berlin sends €400 to a family member in Warsaw. They see one transaction: pay in euros, the recipient gets złoty minutes later. Behind it, two flows run at different speeds:
 
-- **Each transfer:** the remittance company collects the customer's euros into its account at a German bank and pays the recipient in złoty in Poland *from money it already holds there* (its *pre-funded float*). No money crosses the border at the moment of the transfer, which is how payouts can be near-instant.
+- **Each transfer:** the remittance company collects the customer's euros into its account at a German bank and pays the recipient in złoty in Poland *from money it already holds there*. No money crosses the border at the moment of the transfer, which is how payouts can be near-instant.
 - **In bulk:** once a day or a few times a week, the company converts the euros it has collected with an FX provider (usually a bank) and wires the złoty to Poland to top up the float.
+
+**Float** (also called *pre-funding*) is the money the company keeps in advance in the receiving country, in that country's currency, so it can pay recipients without waiting for each transfer's money to arrive. It is sized to cover the payouts expected before the next top-up, plus a buffer for peaks such as paydays. Too small, and payouts stop; too large, and more capital is tied up, earning nothing and exposed to exchange-rate moves. (Elsewhere "float" can also mean customers' money in transit between payment and payout; this document uses it only in the first sense.)
 
 The company earns from what the customer pays above the mid-market value of the money: a **fee** and an **FX margin** (a customer rate worse than the mid-market rate). It pays others to collect the money, check it, convert it, hold it abroad and pay it out.
 
