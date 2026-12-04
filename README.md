@@ -23,7 +23,7 @@ Background: [how money moves in a remittance business](Docs/Remittance%20Busines
 | | |
 |---|---|
 | ![Customers](Docs/screenshots/customers.jpg) **Customers:** the base, filterable, with a detail page per customer. | ![Pricing](Docs/screenshots/pricing.jpg) **Pricing:** the default fee and FX margin per corridor, with gross profit at reference amounts; negative margins are blocked. |
-| ![Segments](Docs/screenshots/segments.jpg) **Segments:** rule-based segments with live counts and an overlap view. | ![Clustering](Docs/screenshots/clustering.jpg) **Clustering:** k-prototypes, an elbow chart, a 2D map and each cluster proposed as rules. |
+| ![Segments](Docs/screenshots/segments.jpg) **Segments:** rule-based segments with live counts and an overlap view. | ![Clustering](Docs/screenshots/clustering.jpg) **Clustering:** pick the attributes (k-means, k-modes or k-prototypes to match), an elbow chart on request, a 2D map and each cluster proposed as rules. |
 | ![Experiment setup](Docs/screenshots/experiment-setup.jpg) **Experiment setup:** segments, split, variant prices, pre-registration and a power-based duration. | ![Market model](Docs/screenshots/market-model.jpg) **Market model:** the behaviour model's settings, versioned, with what they imply. |
 
 ## How the behaviour model works
@@ -77,7 +77,7 @@ The first validation run caught a real problem: winsorising GP understated price
 
 ## How it was built with AI
 
-The product was specified by a human and built with Claude Code in 25 reviewed pull requests, almost all one per task. Every decision is written down:
+The product was specified by a human and built with Claude Code in 26 reviewed pull requests, almost all one per task. Every decision is written down:
 
 - [PRD](Docs/Pricing%20Prototype%20-%20PRD.md) and the [decision log](Docs/Pricing%20Prototype%20-%20Decision%20Log.md): what to build and why (the spec).
 - [Implementation plan](Docs/superpowers/plans/2026-12-03-pricing-prototype.md): every task, with its tests, interfaces and review focus.

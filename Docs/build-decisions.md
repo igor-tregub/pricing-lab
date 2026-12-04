@@ -713,3 +713,32 @@ A "Price response" card: each variant's price change and elasticity of transfers
 - If wrong: none.
 - Decided by: Claude.
 
+## [Task 27: Clustering attribute selector and on-demand elbow](superpowers/plans/2026-12-03-pricing-prototype.md#task-27-clustering-attribute-selector-and-on-demand-elbow) · PR_LINK
+
+The user picks the clustering attributes and asks for the elbow chart with a button (decision 32).
+
+**D106. k-means and k-modes get the same preparation and seeds as k-prototypes:** numerics log-transformed where heavy-tailed and standard-scaled, `n_init=3`, Cao initialisation for k-modes, fitted on the same seeded sample. Elbow costs are comparable only within one selection, not across algorithms.
+- Why: changing the selection should change only which columns count, not how they are treated.
+- If wrong: none for the user; a different scaling would move cluster borders slightly.
+- Decided by: Claude.
+
+**D107. With all 11 attributes a run keeps its old id; other selections add the attributes, in canonical order, to the id.**
+- Why: the same selection in any order is the same clustering, and existing ids stay valid.
+- If wrong: none; ids are in memory only.
+- Decided by: Claude.
+
+**D108. With a single attribute the map puts every customer on one line (y = 0).**
+- Why: PCA can't make two components from one column.
+- If wrong: none.
+- Decided by: Claude.
+
+**D109. The waiting messages depend on the algorithm:** about 30 seconds for the elbow only with k-prototypes; "a few seconds" otherwise.
+- Why: on 50k customers k-means and k-modes take under a second, k-prototypes about 30 s for the elbow and 11 s for a run.
+- If wrong: none.
+- Decided by: Claude.
+
+**D110. The page uses mutations, not cached queries, for the elbow and the run; the server keeps a run in memory only so its clusters can be saved.**
+- Why: the owner asked for no caching; saving a cluster needs the run's proposed rules.
+- If wrong: returning to an earlier selection recomputes it.
+- Decided by: owner (no caching), Claude (keeping runs for saving).
+

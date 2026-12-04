@@ -10,7 +10,7 @@ FastAPI (backend/app/main.py)
    ├── customers/    list, detail, summary          ┐
    ├── pricing/      default price table, validation │  read and write
    ├── segments/     rules → SQL, overlap            │  DuckDB
-   ├── clustering/   k-prototypes, rules from trees  │  (customers, transfers,
+   ├── clustering/   k-means/modes/prototypes, rules │  (customers, transfers,
    ├── experiments/  spec, power, runner, readout    │   prices, segments,
    ├── market/       behaviour engine, params        │   experiments,
    └── seed/         synthetic customers + history   ┘   market_params, meta)
@@ -24,7 +24,7 @@ FastAPI (backend/app/main.py)
 ## Segments and clustering
 
 - **Rules** (`app/segments/rules.py`): a flat AND list of (attribute, operator, value), compiled to SQL over the feature query with bound parameters only. Membership is always live.
-- **Clustering** (`app/clustering`): k-prototypes on log-scaled numerics plus categoricals, fitted on a sample and applied to everyone. Each cluster is described by a shallow decision tree, whose best leaf becomes a rule set; saving a cluster saves those rules, never a member list.
+- **Clustering** (`app/clustering`): on the attributes the user picks, k-means (numbers only), k-modes (categories only) or k-prototypes (both), on log-scaled numerics and categoricals, fitted on a sample and applied to everyone. Each cluster is described by a shallow decision tree, whose best leaf becomes a rule set; saving a cluster saves those rules, never a member list.
 
 ## Experiments
 

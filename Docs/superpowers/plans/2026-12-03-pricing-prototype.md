@@ -1183,15 +1183,15 @@ The user chooses which attributes the clustering uses, and the elbow chart is co
   - `POST /api/clustering/elbow {ks?, seed?, attributes?}` and `POST /api/clustering/run {k, seed?, attributes?}`: `attributes` defaults to all 11, must be a non-empty list of known names (422 otherwise). The elbow is no longer cached; a run is kept in memory only so its clusters can be saved, its id including the attributes. Both responses carry `algorithm`; the run also carries `attributes`, and a saved segment's `source_meta` adds `attributes`.
 - UI: a `CheckboxGroup` in `components/ui` (and the style guide): grouped checkboxes with preset buttons. On the Clustering page: step 1 "Attributes" with Behaviour and Demographics groups, "All" and "Behaviour only" presets, all selected on load; a "Show elbow chart" button (the chart is no longer fetched on load); "Run clustering" works without the elbow and is disabled with no attribute selected. Changing the selection clears the chart and the results. The results name the algorithm and the attributes used.
 
-- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-27-cluster-attributes`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-27-cluster-attributes`.
+- [x] **Step 2: Write failing tests:**
   - `algorithm` picks k-means, k-modes and k-prototypes; `fit_clusters` on the planted frame recovers the groups with numbers only and with categories only;
   - `propose_rules` with only `freq_per_month` selected uses no other attribute;
   - the API rejects an empty or unknown attribute list, returns `algorithm`, and a run on behaviour only proposes rules on behaviour only;
   - the page doesn't request the elbow on load, requests it on the button with the selected attributes, sends them with "Run clustering", and clears the results when the selection changes.
-- [ ] **Step 3:** Run the tests. Expected: FAIL.
-- [ ] **Step 4:** Implement.
-- [ ] **Step 5:** Run `make test` and `npm run build`; check the page in the browser. Commit with `feat(clustering): attribute selector and on-demand elbow`.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement.
+- [x] **Step 5:** Run `make test` and `npm run build`; check the page in the browser. Commit with `feat(clustering): attribute selector and on-demand elbow`.
 
 ---
 
