@@ -477,7 +477,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 26: Price elasticity and the GP curve (2026-12-04)
 
-- **Branch / PR:** `task-26-price-response`, PR_LINK
+- **Branch / PR:** `task-26-price-response`, https://github.com/igor-tregub/pricing-lab/pull/8
 - **Built:**
   - `app/experiments/elasticity.py`: `elasticity` (relative change in send rate ÷ price change, CI ends divided and swapped for cuts; none below 0.5%) and `gp_curve` (y = b·x + c·x² through control, best price −b/2c with a bootstrap CI, only inside the tested range).
   - `runner.py`: each customer's price change and the true curve (13 totals-only simulations); `readout.py`: `price_response`, `true_curve`, `true_best_x`.

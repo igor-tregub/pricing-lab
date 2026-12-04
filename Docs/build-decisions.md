@@ -689,7 +689,7 @@ A 12-month GP impact projected from the test data, scaled to the whole segment, 
 - If wrong: an envelope that always covers would pass trivially; the between-points share and the per-scenario means in the report guard against that.
 - Decided by: Claude.
 
-## [Task 26: Price elasticity and the GP curve](superpowers/plans/2026-12-03-pricing-prototype.md#task-26-price-elasticity-and-the-gp-curve) · PR to follow
+## [Task 26: Price elasticity and the GP curve](superpowers/plans/2026-12-03-pricing-prototype.md#task-26-price-elasticity-and-the-gp-curve) · [PR #8](https://github.com/igor-tregub/pricing-lab/pull/8)
 
 A "Price response" card: each variant's price change and elasticity of transfers, and with two or more variants a GP curve with the best price; the true curve in the ground truth (decisions 27 and 28).
 
