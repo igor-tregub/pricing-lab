@@ -35,3 +35,13 @@ def test_numeric_thresholds_have_two_significant_figures(planted):
         if isinstance(r.value, float) and r.value != 0:
             digits = f"{r.value:.10g}".replace("-", "").replace(".", "").strip("0")
             assert len(digits) <= 2
+
+
+def test_rules_use_only_the_selected_attributes(planted):
+    from app.clustering.kproto import fit_clusters
+
+    attrs = ["freq_per_month"]
+    labels = fit_clusters(planted, k=3, sample=1000, attributes=attrs).labels
+    for c in range(3):
+        p = propose_rules(planted, labels, c, attributes=attrs)
+        assert {r.attribute for r in p.rules} <= set(attrs)
