@@ -1162,6 +1162,39 @@ Several price points can tell the team where profit peaks, not only whether one 
 
 ---
 
+## Clustering attributes (Task 27)
+
+Requested by the owner after the plan was complete (decision log 32).
+
+### Task 27: Clustering attribute selector and on-demand elbow
+
+The user chooses which attributes the clustering uses, and the elbow chart is computed only when asked (decision 32).
+
+**Files:**
+- Modify: `backend/app/clustering/kproto.py`, `backend/app/clustering/describe.py`, `backend/app/clustering/api.py`, `frontend/src/api/types.ts`, `frontend/src/pages/Clustering.tsx`, `frontend/src/pages/StyleGuide.tsx`. Test: `backend/tests/clustering/test_kproto.py`, `test_describe.py`, `test_clustering_api.py`, `frontend/src/pages/Clustering.test.tsx`, `frontend/src/components/ui/ui.test.tsx`
+- Create: `frontend/src/components/ui/CheckboxGroup.tsx`
+
+**Interfaces:**
+- Produces:
+  - `GROUPS = {"behaviour": [avg_amount_eur, freq_per_month, days_since_last, tenure_days, gp_90d_eur], "demographics": [age, monthly_income_eur, gender, nationality, send_country, corridor_id]}`; `NUMERIC` and `CATEGORICAL` are unchanged.
+  - `algorithm(attributes) -> "k-means" | "k-modes" | "k-prototypes"`: numbers only, categories only, or both.
+  - `elbow`, `fit_clusters`, `project_2d` and `propose_rules` take `attributes: list[str] | None` (None = all 11) and use only those. `ClusterResult` gains `algorithm`. Profiles keep all their metrics.
+  - `GET /api/clustering/attributes` → `[{name, group, kind: "number" | "category"}]`.
+  - `POST /api/clustering/elbow {ks?, seed?, attributes?}` and `POST /api/clustering/run {k, seed?, attributes?}`: `attributes` defaults to all 11, must be a non-empty list of known names (422 otherwise). The elbow is no longer cached; a run is kept in memory only so its clusters can be saved, its id including the attributes. Both responses carry `algorithm`; the run also carries `attributes`, and a saved segment's `source_meta` adds `attributes`.
+- UI: a `CheckboxGroup` in `components/ui` (and the style guide): grouped checkboxes with preset buttons. On the Clustering page: step 1 "Attributes" with Behaviour and Demographics groups, "All" and "Behaviour only" presets, all selected on load; a "Show elbow chart" button (the chart is no longer fetched on load); "Run clustering" works without the elbow and is disabled with no attribute selected. Changing the selection clears the chart and the results. The results name the algorithm and the attributes used.
+
+- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-27-cluster-attributes`.
+- [ ] **Step 2: Write failing tests:**
+  - `algorithm` picks k-means, k-modes and k-prototypes; `fit_clusters` on the planted frame recovers the groups with numbers only and with categories only;
+  - `propose_rules` with only `freq_per_month` selected uses no other attribute;
+  - the API rejects an empty or unknown attribute list, returns `algorithm`, and a run on behaviour only proposes rules on behaviour only;
+  - the page doesn't request the elbow on load, requests it on the button with the selected attributes, sends them with "Run clustering", and clears the results when the selection changes.
+- [ ] **Step 3:** Run the tests. Expected: FAIL.
+- [ ] **Step 4:** Implement.
+- [ ] **Step 5:** Run `make test` and `npm run build`; check the page in the browser. Commit with `feat(clustering): attribute selector and on-demand elbow`.
+
+---
+
 ## Self-review notes
 
 - **Environment and workflow:** Task 0 Part A sets up tools, GitHub, `gh` and a private repo before Task 1; Part B covers Docker, Render, going public and branch protection around Task 22. Every task from Task 1 on is one branch and one PR, with CI (added in Task 1) green before the user squash-merges.
@@ -1190,6 +1223,7 @@ Several price points can tell the team where profit peaks, not only whether one 
   - 29 → T24/T25
   - 30 → T23–T26
   - 31 → T25
+  - 32 → T27
 - **Not built:** Customer, transfer and pricing screens have no create or delete actions (decision 20).
 - **Engine validation:** Task 16b scores the analysis against the simulator's ground truth over hundreds of seeded runs (A/A false positives, CI coverage, power, bias, CUPED gain). It runs with `make validate`, not in CI, and its report goes in `Docs/` and the README.
 - **Design system:** Task 1b fixes tokens, number formats and base components before any screen exists; Tasks 8, 11, 18 and 20 build on it, and `CLAUDE.md` forbids raw colours and ad-hoc formatting in pages.
