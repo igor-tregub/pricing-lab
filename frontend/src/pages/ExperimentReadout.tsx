@@ -9,6 +9,7 @@ import { MetricCI, type MetricUnit } from '../components/MetricCI'
 import { VerdictBadge } from '../components/VerdictBadge'
 import { Alert, Badge, Button, Card, PageHeader, Stat } from '../components/ui'
 import {
+  ciLevel,
   compactMoney,
   corridor,
   count,
@@ -32,10 +33,10 @@ const METRICS: { key: MetricKey; label: string; unit: MetricUnit; higherIsBetter
 ]
 
 const VERDICT_TEXT: Record<Verdict, string> = {
-  scale: 'GP per customer is clearly up by at least the MDE, and no guardrail was breached.',
+  scale: 'GP per customer is clearly up by at least the MDE, and every guardrail is shown to stay within its limit.',
   hold: 'The effect on GP per customer is clearly smaller than the MDE either way.',
   stop: 'GP per customer is clearly down, or a pre-registered guardrail was breached.',
-  unclear: 'The interval is too wide to call: it spans both zero and the MDE.',
+  unclear: 'Too uncertain to call: the GP interval spans both zero and the MDE, or GP is up but a guardrail can\'t yet be shown to stay within its limit.',
 }
 
 function armColor(arm: string): string {
@@ -217,7 +218,8 @@ export default function ExperimentReadout() {
             ))}
           </div>
           <p className="text-small text-ink-muted">
-            95% bootstrap intervals. GP uses CUPED with pre-period GP; volume, revenue and transfers are winsorised at the 99.5th percentile.
+            Bootstrap intervals ({ciLevel(v.metrics.gp_per_customer.level)}
+            {r.variants.length > 1 && `, widened for ${r.variants.length} variants so the chance of any false verdict stays at 5%`}). GP uses CUPED with pre-period GP; volume, revenue and transfers are winsorised at the 99.5th percentile.
           </p>
         </Card>
       ))}
@@ -354,7 +356,7 @@ export default function ExperimentReadout() {
                   <tr>
                     <th className={TH}>Variant</th>
                     <th className={`${TH} text-right`}>Estimated GP effect</th>
-                    <th className={`${TH} text-right`}>95% CI</th>
+                    <th className={`${TH} text-right`}>{ciLevel(r.variants[0]?.metrics.gp_per_customer.level)}</th>
                     <th className={`${TH} text-right`}>True GP effect</th>
                     <th className={`${TH} text-right`}>CI contains the truth</th>
                   </tr>

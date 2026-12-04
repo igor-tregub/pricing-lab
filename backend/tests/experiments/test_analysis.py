@@ -92,6 +92,36 @@ def test_unselected_guardrail_is_ignored():
     assert verdict(est(0.8, 0.5, 1.1), churn, QUIET, RULE, baseline_gp=10.0, guardrails=["send_rate"]) == "scale"
 
 
+def test_scale_needs_churn_shown_within_its_limit():
+    churn = est(0.001, -0.003, 0.008, base=0.05)  # +0.1 pp, but the CI reaches +0.8 pp, past the 0.5 pp limit
+    assert verdict(est(0.8, 0.5, 1.1), churn, QUIET, RULE, baseline_gp=10.0) == "unclear"
+
+
+def test_scale_needs_send_rate_shown_within_its_limit():
+    send = est(-0.1, -0.8, 0.6, base=10.0)  # −1%, but the CI reaches −8%, past the 5% limit
+    assert verdict(est(0.8, 0.5, 1.1), QUIET, send, RULE, baseline_gp=10.0) == "unclear"
+
+
+def test_guardrail_inside_its_limit_allows_scale():
+    churn = est(0.001, -0.002, 0.004, base=0.05)  # CI tops out at +0.4 pp, inside 0.5 pp
+    send = est(-0.1, -0.4, 0.2, base=10.0)  # CI bottoms out at −4%, inside 5%
+    assert verdict(est(0.8, 0.5, 1.1), churn, send, RULE, baseline_gp=10.0) == "scale"
+
+
+def test_unselected_inconclusive_guardrail_is_ignored():
+    churn = est(0.001, -0.003, 0.008, base=0.05)
+    assert verdict(est(0.8, 0.5, 1.1), churn, QUIET, RULE, baseline_gp=10.0, guardrails=["send_rate"]) == "scale"
+
+
+def test_bootstrap_level_widens_the_interval():
+    rng = np.random.default_rng(5)
+    t, c = rng.standard_normal(2000) + 0.1, rng.standard_normal(2000)
+    e95 = bootstrap_diff(t, c, seed=1)
+    e99 = bootstrap_diff(t, c, seed=1, level=0.99)
+    assert e95.level == 0.95 and e99.level == 0.99
+    assert e99.ci_low < e95.ci_low and e99.ci_high > e95.ci_high
+
+
 def test_constant_metrics_get_a_verdict():  # Review Focus 2
     zero = bootstrap_diff(np.zeros(200), np.zeros(200), seed=0)
     assert verdict(zero, zero, zero, RULE, baseline_gp=10.0) == "hold"

@@ -5,6 +5,7 @@ import {
   numInterval,
   ppInterval,
   signedNumber,
+  ciLevel,
   compactMoney,
   count,
   effect,
@@ -89,6 +90,12 @@ describe('experiment formats', () => {
     expect(signedNumber(0.523)).toBe('+0.52')
     expect(signedNumber(-1.5, 1)).toBe('−1.5')
     expect(signedNumber(0.001)).toBe('0.00')
+  })
+  it('ciLevel', () => {
+    expect(ciLevel(0.95)).toBe('95% CI')
+    expect(ciLevel(0.975)).toBe('97.5% CI')
+    expect(ciLevel(1 - 0.05 / 3)).toBe('98.3% CI')
+    expect(ciLevel(undefined)).toBe('95% CI')
   })
   it('wholePct', () => {
     expect(wholePct(0.923)).toBe('92%')

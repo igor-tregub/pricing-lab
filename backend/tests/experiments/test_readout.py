@@ -112,3 +112,21 @@ def test_gp_is_cuped_on_raw_gp_without_winsorising(readout):  # D69: winsorising
     y = cuped(m["gp"].to_numpy(), m["gp_pre"].to_numpy())
     t = (m["arm"] == "A").to_numpy()
     assert r.variants[0].metrics["gp_per_customer"].diff == pytest.approx(y[t].mean() - y[~t].mean(), abs=1e-12)
+
+
+def test_variant_intervals_are_corrected_for_the_number_of_variants(conn):
+    """Bonferroni across variants: with k variants each variant's intervals are at 1 − 0.05/k. Breakdowns stay 95%."""
+    two = [
+        Variant(name="A", share=0.25, overrides=[PriceOverride(fx_delta_bps=30)]),
+        Variant(name="B", share=0.25, overrides=[PriceOverride(fx_delta_bps=-15)]),
+    ]
+    s = spec(control_share=0.5, variants=two)
+    r = build_readout(run_experiment(conn, s), s)
+    for v in r.variants:
+        assert all(e.level == pytest.approx(0.975) for e in v.metrics.values())
+    assert all(c.gp_per_customer.level == 0.95 for c in r.by_corridor)
+
+
+def test_one_variant_keeps_95_percent(readout):
+    r, _ = readout
+    assert {e.level for e in r.variants[0].metrics.values()} == {0.95}

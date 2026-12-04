@@ -6,6 +6,8 @@ Each variant is compared with control on the customers of those two arms:
   (about 20% on +15 bps in the Task 16b validation; build decision D69).
 - Send rate, volume and revenue per customer: winsorised, then bootstrap.
 - Churn rate: a 0/1 per customer, so not winsorised (clipping could erase rare churn); bootstrap only.
+Each variant's intervals are at 1 − 0.05/k for k variants (Bonferroni), so the chance that any variant gets
+a false verdict stays at 5%. The exploratory corridor and segment breakdowns stay at 95%.
 Winsorising thresholds are taken over the two arms pooled, so both arms are clipped at the same value.
 """
 
@@ -29,6 +31,7 @@ from app.experiments.models import CONTROL, ExperimentSpec
 from app.experiments.power import PowerSuggestion
 from app.experiments.runner import RunData
 
+ALPHA = 0.05
 METRICS = ("gp_per_customer", "send_rate", "churn_rate", "volume_per_customer", "revenue_per_customer")
 
 
@@ -107,17 +110,17 @@ class Readout(BaseModel):
     power: PowerSuggestion | None
 
 
-def _gp_estimate(pair: pd.DataFrame, arm: str, seed: int) -> Estimate:
+def _gp_estimate(pair: pd.DataFrame, arm: str, seed: int, level: float = 1 - ALPHA) -> Estimate:
     y = cuped(pair["gp"].to_numpy(dtype=float), pair["gp_pre"].to_numpy(dtype=float))
     t = (pair["arm"] == arm).to_numpy()
-    return bootstrap_diff(y[t], y[~t], seed=seed)
+    return bootstrap_diff(y[t], y[~t], seed=seed, level=level)
 
 
-def _plain_estimate(pair: pd.DataFrame, col: str, arm: str, seed: int, clip: bool = True) -> Estimate:
+def _plain_estimate(pair: pd.DataFrame, col: str, arm: str, seed: int, level: float, clip: bool = True) -> Estimate:
     y = pair[col].to_numpy(dtype=float)
     y = winsorize(y) if clip else y
     t = (pair["arm"] == arm).to_numpy()
-    return bootstrap_diff(y[t], y[~t], seed=seed)
+    return bootstrap_diff(y[t], y[~t], seed=seed, level=level)
 
 
 def _subgroups(m: pd.DataFrame, arm: str, groups: dict, seed: int) -> list[tuple]:
@@ -147,15 +150,16 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
     truth: dict[str, float] = {}
     checks: dict[str, TruthCheck] = {}
 
+    level = 1 - ALPHA / len(spec.variants)  # Bonferroni across variants
     for vi, v in enumerate(spec.variants):
         seed = spec.seed * 10_000 + vi * 1_000
         pair = m[m["arm"].isin([CONTROL, v.name])]
         metrics = {
-            "gp_per_customer": _gp_estimate(pair, v.name, seed),
-            "send_rate": _plain_estimate(pair, "send_rate", v.name, seed + 1),
-            "churn_rate": _plain_estimate(pair, "churned", v.name, seed + 2, clip=False),
-            "volume_per_customer": _plain_estimate(pair, "volume", v.name, seed + 3),
-            "revenue_per_customer": _plain_estimate(pair, "revenue", v.name, seed + 4),
+            "gp_per_customer": _gp_estimate(pair, v.name, seed, level),
+            "send_rate": _plain_estimate(pair, "send_rate", v.name, seed + 1, level),
+            "churn_rate": _plain_estimate(pair, "churned", v.name, seed + 2, level, clip=False),
+            "volume_per_customer": _plain_estimate(pair, "volume", v.name, seed + 3, level),
+            "revenue_per_customer": _plain_estimate(pair, "revenue", v.name, seed + 4, level),
         }
         gp = metrics["gp_per_customer"]
         variants.append(

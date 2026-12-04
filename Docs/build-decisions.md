@@ -612,3 +612,22 @@ One Docker image that serves the whole app, a Render blueprint, an end-to-end te
 - Why: the repo is about to become public; it should read as a general pricing prototype.
 - If wrong: the notes can be added back; they are unchanged on the owner's disk. Earlier commits still contain them until the history is rewritten.
 - Decided by: Owner.
+
+## Fix: verdict guardrails and the variant correction (after the plan) · PR to follow
+
+Two fixes from the [best-practice assessment](Pricing%20Experiments%20-%20Best%20Practice%20Assessment.md#step-4-assessing-results): a variant could be scaled without evidence its guardrails were safe, and several variants were each tested at 5%. Decision 16 says "95% CI"; with more than one variant the intervals are now wider.
+
+**D90. To scale, every pre-registered guardrail must be shown within its limit (non-inferiority)**: the upper end of the churn interval at most the churn limit, and the lower end of the relative send-rate interval at least minus the send-rate limit. Otherwise a GP win is "unclear". Stop is unchanged: it still needs harm past the limit with an interval clear of 0.
+- Why: before, a variant reached "scale" while its churn interval still reached past the limit; production guardrails ask "can we rule out harm?", not "is harm proven?". On 28,000 UK customers over 28 days the churn interval is about ±0.45 points, so the default 0.5-point limit can still be met.
+- If wrong: small tests rarely reach "scale"; widen the limit or the test, or go back to the old rule in `verdict()`.
+- Decided by: Owner (asked for the fix), Claude (the rule).
+
+**D91. Each variant's intervals are at 1 − 0.05/k for k variants (Bonferroni), and the power calculator uses α = 0.05/k.** Corridor and segment breakdowns stay at 95%; the engine validation (one variant) is unchanged except that A/A "scale" verdicts fell from 3 to 1 of 200 (D90).
+- Why: with three variants at 5% each, the chance of at least one false verdict was about 14%. Bonferroni works directly on bootstrap intervals, where Holm would need p-values.
+- If wrong: Bonferroni is conservative; Holm on bootstrap p-values would be slightly more powerful.
+- Decided by: Claude.
+
+**D92. `Estimate` carries its `level`, defaulting to 0.95, and the readout shows it** ("97.5% CI").
+- Why: readouts are stored and never recomputed (decision 16), so readouts from before this fix have no level and were 95%; the default keeps them valid and labelled correctly.
+- If wrong: none; stored verdicts from before the fix keep the old rule, by design.
+- Decided by: Claude.

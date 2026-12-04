@@ -44,13 +44,13 @@ Every random draw is taken in a fixed order that doesn't depend on price (common
 
 - **Who:** the union of the chosen segments, each customer counted once and frozen at launch; optionally only a share of it is eligible.
 - **Assignment:** customer-level randomisation, stratified by corridor and new vs repeat customers, one control plus 1–3 variants.
-- **Power:** the duration (whole weeks, 7–84 days) is the shortest at which the smallest arm can detect the MDE at 80% power and α = 0.05, from the segment's own history. Picking less shows an "Underpowered" warning.
+- **Power:** the duration (whole weeks, 7–84 days) is the shortest at which the smallest arm can detect the MDE at 80% power and α = 0.05 (split across the variants, 0.05/k), from the segment's own history. Picking less shows an "Underpowered" warning.
 - **Primary metric:** gross profit per eligible customer, estimated with **CUPED** (pre-period GP as the covariate). It is *not* winsorised: the validation below showed that clipping the largest transfers biases price effects toward zero.
 - **Secondary metrics:** transfers per customer per 30 days, churn rate, volume and revenue per customer; winsorised at the 99.5th percentile (churn is 0/1 and isn't).
-- **Intervals:** 95% percentile bootstrap, each arm resampled independently.
+- **Intervals:** percentile bootstrap, each arm resampled independently; 95% with one variant, 1 − 0.05/k with k variants (Bonferroni), so the chance of any false verdict stays at 5%. Exploratory breakdowns stay at 95%.
 - **Verdict**, from the pre-registered rule, in order:
-  - **Stop:** GP is clearly down, or a pre-registered guardrail is breached.
-  - **Scale:** GP is clearly up by at least the MDE.
+  - **Stop:** GP is clearly down, or a pre-registered guardrail is clearly breached.
+  - **Scale:** GP is clearly up by at least the MDE, and every pre-registered guardrail is shown to stay within its limit (non-inferiority: the harmful end of its interval is inside the limit).
   - **Hold:** the effect is clearly smaller than the MDE either way.
   - **Unclear:** anything else.
 - **Also on the readout:** annualised GP impact; daily charts; per-corridor and per-segment breakdowns, marked **exploratory**; a before/after panel, marked **secondary**; and the ground truth behind a toggle.

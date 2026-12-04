@@ -52,7 +52,8 @@ def suggest_duration(
     """The shortest duration whose history-based sample size fits the smallest arm.
 
     For each D: per-customer GP over the last D days of history (0 for customers who didn't send) gives
-    the mean and sd; mde_abs = mde_rel × mean. Variants split the non-control share equally.
+    the mean and sd; mde_abs = mde_rel × mean. Variants split the non-control share equally. α is split across
+    the variants (0.05/k), as in the readout's intervals.
     """
     ids = np.asarray(customer_ids, dtype=np.int64)
     n = len(ids)
@@ -66,7 +67,7 @@ def suggest_duration(
         mean = float(per_customer.mean()) if n else 0.0
         sd = float(per_customer.std(ddof=1)) if n > 1 else 0.0
         mde_abs = mde_rel * mean
-        required = n_per_arm(sd, mde_abs) if mde_abs > 0 and sd > 0 else 10**9
+        required = n_per_arm(sd, mde_abs, alpha=0.05 / max(1, arms - 1)) if mde_abs > 0 and sd > 0 else 10**9
         last = PowerSuggestion(
             duration_days=d,
             required_per_arm=required,
