@@ -500,6 +500,6 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Tests:** backend 267 passed (10 new); frontend 65 passed (4 new); build clean.
 - **Timing** (50k customers): elbow / run at k = 4: k-prototypes (all 11) 28.7 s / 10.9 s, k-means (behaviour) 0.1 s / 0.2 s, k-modes (four categories) 0.6 s / 0.4 s.
 - **Browser check** (your database): no elbow request on load; "Behaviour only" → k-means, elbow chart, 4 clusters whose rules use behaviour attributes only; ticking Age cleared the chart and results.
-- **Deviations:** none; see D106–D110. The clustering screenshot in the README was not retaken.
+- **Deviations:** none; see D106–D110. The README clustering screenshot was retaken afterwards (`SCREENS=clustering` in the screenshot script).
 - **Open issues:** none.
 - **Next:** none in the plan.
