@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import type { Attributes, ClusterRun, ElbowPoint } from '../api/types'
+import type { Attributes, ClusterAttribute, ClusterRun, ElbowPoint } from '../api/types'
 import Clustering from './Clustering'
 
 vi.mock('../api/client', async (importOriginal) => {
@@ -15,7 +15,14 @@ vi.mock('../api/client', async (importOriginal) => {
 const ATTRS: Attributes = {
   avg_amount_eur: { type: 'number', label: 'Average amount (€)', options: null },
   freq_per_month: { type: 'number', label: 'Transfers per month', options: null },
+  gender: { type: 'category', label: 'Gender', options: ['F', 'M', 'X'] },
 }
+const CLUSTER_ATTRS: ClusterAttribute[] = [
+  { name: 'avg_amount_eur', group: 'behaviour', kind: 'number' },
+  { name: 'freq_per_month', group: 'behaviour', kind: 'number' },
+  { name: 'gender', group: 'demographics', kind: 'category' },
+]
+const ALL = ['avg_amount_eur', 'freq_per_month', 'gender']
 const ELBOW: ElbowPoint[] = [2, 3, 4].map((k) => ({ k, cost: 100 / k }))
 const profile = (cluster: number) => ({
   cluster, size: 500, share: 0.5, avg_amount_eur: 300, freq_per_month: 2, days_since_last: 10, gp_90d_eur: 12,
@@ -25,6 +32,8 @@ const RUN: ClusterRun = {
   run_id: 'r1',
   k: 2,
   seed: 42,
+  attributes: ALL,
+  algorithm: 'k-prototypes',
   profiles: [profile(0), profile(1)],
   projection: [{ x: 0, y: 0, cluster: 0 }, { x: 1, y: 1, cluster: 1 }],
   proposed: [
@@ -36,7 +45,7 @@ const RUN: ClusterRun = {
 describe('Clustering', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(api.get).mockResolvedValue(ATTRS)
+    vi.mocked(api.get).mockImplementation(async (path: string) => (path === '/api/clustering/attributes' ? CLUSTER_ATTRS : ATTRS))
     vi.mocked(api.post).mockImplementation(async (path: string) => {
       if (path === '/api/clustering/elbow') return ELBOW
       if (path === '/api/clustering/run') return RUN
@@ -45,8 +54,7 @@ describe('Clustering', () => {
     })
   })
 
-  it('shows precision on each card and saves the cluster as a segment', async () => {
-    const user = userEvent.setup()
+  function renderPage() {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter>
@@ -54,6 +62,45 @@ describe('Clustering', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     )
+    return userEvent.setup()
+  }
+
+  it('computes the elbow only on request, for the selected attributes', async () => {
+    const user = renderPage()
+    const button = await screen.findByRole('button', { name: 'Show elbow chart' })
+    expect(await screen.findByLabelText('Gender')).toBeChecked()
+    expect(api.post).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Behaviour only' }))
+    await user.click(button)
+    expect(api.post).toHaveBeenCalledWith('/api/clustering/elbow', { attributes: ['avg_amount_eur', 'freq_per_month'] })
+    expect(await screen.findByRole('img', { name: /elbow chart/i })).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Gender'))
+    expect(screen.queryByRole('img', { name: /elbow chart/i })).not.toBeInTheDocument()
+  })
+
+  it('runs on the selected attributes, names the algorithm and clears when the selection changes', async () => {
+    const user = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Run clustering' }))
+    expect(api.post).toHaveBeenCalledWith('/api/clustering/run', { k: 4, attributes: ALL })
+    expect(await screen.findByText(/k-prototypes on 3 attributes/)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Cluster 1' })).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Average amount (€)'))
+    expect(screen.queryByRole('region', { name: 'Cluster 1' })).not.toBeInTheDocument()
+  })
+
+  it('needs at least one attribute', async () => {
+    const user = renderPage()
+    for (const name of ['Average amount (€)', 'Transfers per month', 'Gender']) await user.click(await screen.findByLabelText(name))
+    expect(screen.getByRole('button', { name: 'Run clustering' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Show elbow chart' })).toBeDisabled()
+    expect(screen.getByText('Select at least one attribute.')).toBeInTheDocument()
+  })
+
+  it('shows precision on each card and saves the cluster as a segment', async () => {
+    const user = renderPage()
     await user.selectOptions(await screen.findByLabelText('Number of clusters (k)'), '2')
     await user.click(screen.getByRole('button', { name: 'Run clustering' }))
 

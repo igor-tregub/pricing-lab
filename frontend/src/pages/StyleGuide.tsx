@@ -17,7 +17,7 @@ import {
 import { MetricCI } from '../components/MetricCI'
 import { VerdictBadge } from '../components/VerdictBadge'
 import { ARM_COLORS, SEGMENT_COLORS, VERDICT_STYLES, type Verdict } from '../lib/tokens'
-import { Alert, Badge, Button, Card, ConfirmDialog, Field, InlineSelect, NumberCell, PageHeader, Select, Stat, Tabs, TextArea } from '../components/ui'
+import { Alert, Badge, Button, Card, CheckboxGroup, ConfirmDialog, Field, InlineSelect, NumberCell, PageHeader, Select, Stat, Tabs, TextArea } from '../components/ui'
 
 /** Tailwind needs literal class names, so each swatch names its class and value. */
 const SWATCHES: { group: string; items: { name: string; cls: string; value: string; note: string }[] }[] = [
@@ -115,6 +115,7 @@ function RawSwatch({ color, name }: { color: string; name: string }) {
 
 export default function StyleGuide() {
   const [tab, setTab] = useState('readout')
+  const [checked, setChecked] = useState(['amount', 'freq', 'age', 'gender'])
 
   return (
     <div className="flex max-w-6xl flex-col gap-6">
@@ -247,6 +248,20 @@ export default function StyleGuide() {
             <NumberCell label="Example FX changed" suffix="bps" defaultValue="60" changed />
             <NumberCell label="Example invalid" suffix="bps" defaultValue="10" invalid />
           </div>
+        </Card>
+
+        <Card title="CheckboxGroup (multi-select)">
+          <CheckboxGroup
+            label="Attributes"
+            groups={[
+              { title: 'Behaviour', options: [{ value: 'amount', label: 'Average amount (€)' }, { value: 'freq', label: 'Transfers per month' }] },
+              { title: 'Demographics', options: [{ value: 'age', label: 'Age' }, { value: 'gender', label: 'Gender' }] },
+            ]}
+            presets={[{ label: 'Behaviour only', values: ['amount', 'freq'] }]}
+            value={checked}
+            onChange={setChecked}
+            hint={`${checked.length} selected.`}
+          />
         </Card>
 
         <Card title="InlineSelect (rows of controls)">
