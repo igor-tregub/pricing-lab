@@ -417,3 +417,13 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
   - Personal context removed from the files before going public (D89); earlier commits still contain it.
   - Branch protection (Part B step 4) once public.
 - **Next:** none in the plan. Deploy, review the public-content question, then make the repo public on your word.
+
+## Fix: verdict guardrails and the variant correction (2026-12-04)
+
+- **Branch / PR:** `fix-verdict-guardrails`, PR to follow
+- **Built:** `verdict()` scales only when each pre-registered guardrail is shown within its limit (D90); each variant's intervals and the power calculator are corrected for the number of variants (D91); `Estimate.level` is stored and shown on the readout (D92). Verdict text and the README methodology are updated.
+- **Tests:** backend 223 passed (8 new); frontend 46 passed (2 new); build clean. `make validate`: all scenarios within their bands; A/A "scale" 1 of 200 (was 3).
+- **Deviations:** decision 16's "95% CI" now holds only for one variant (D91).
+- **Open issues:** not checked in the browser; experiments already run keep their stored readouts and verdicts.
+- **Next:** the other quick items in `Docs/Pricing Experiments - Best Practice Assessment.md` (protected-attribute guard, payday duration warning, sample ratio check, CUPED-aware power), on the owner's word.
+

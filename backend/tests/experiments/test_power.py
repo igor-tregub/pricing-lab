@@ -54,3 +54,11 @@ def test_too_few_customers_is_underpowered_with_84_day_numbers(conn):
     assert s.available_per_arm == 25 and s.required_per_arm > 25
     full = suggest_duration(conn, ids(conn, 50), arms=2, mde_rel=0.03, control_share=0.5, durations=[84])
     assert (s.baseline_gp_per_customer, s.sd) == (full.baseline_gp_per_customer, full.sd)
+
+
+def test_more_variants_need_more_per_arm(conn):
+    """The readout corrects for the number of variants (α/k), so the sample size must too."""
+    one = suggest_duration(conn, ids(conn), arms=2, mde_rel=0.2, control_share=0.5, durations=[28])
+    three = suggest_duration(conn, ids(conn), arms=4, mde_rel=0.2, control_share=0.25, durations=[28])
+    assert three.required_per_arm == n_per_arm(one.sd, 0.2 * one.baseline_gp_per_customer, alpha=0.05 / 3)
+    assert three.required_per_arm > one.required_per_arm

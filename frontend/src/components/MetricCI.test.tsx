@@ -22,4 +22,11 @@ describe('MetricCI', () => {
     rerender(<MetricCI label="Churn" estimate={est(0.01, 0.005, 0.02)} unit="rate" higherIsBetter={false} />)
     expect(screen.getByText(/\+1\.0 pp/)).toHaveClass('text-verdict-stop')
   })
+
+  it('names the interval level, 95% when the readout predates levels', () => {
+    const { rerender } = render(<MetricCI label="GP" estimate={est(0.3, 0.1, 0.5)} unit="eur" higherIsBetter />)
+    expect(screen.getByText(/^95% CI/)).toBeInTheDocument()
+    rerender(<MetricCI label="GP" estimate={{ ...est(0.3, 0.1, 0.5), level: 0.975 }} unit="eur" higherIsBetter />)
+    expect(screen.getByText(/^97\.5% CI/)).toBeInTheDocument()
+  })
 })

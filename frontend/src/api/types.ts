@@ -204,6 +204,8 @@ export interface Estimate {
   ci_high: number
   rel_ci_low: number
   rel_ci_high: number
+  /** Confidence level of the intervals; absent in readouts stored before the variant correction (95%). */
+  level?: number
 }
 
 export type MetricKey = 'gp_per_customer' | 'send_rate' | 'churn_rate' | 'volume_per_customer' | 'revenue_per_customer'

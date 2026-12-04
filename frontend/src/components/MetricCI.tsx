@@ -1,5 +1,5 @@
 import type { Estimate } from '../api/types'
-import { effect, interval, numInterval, pp, ppInterval, signedNumber, signedPct } from '../lib/format'
+import { ciLevel, effect, interval, numInterval, pp, ppInterval, signedNumber, signedPct } from '../lib/format'
 
 /** eur: money per customer; rate: a share (shown in points); count: a plain number per customer. */
 export type MetricUnit = 'eur' | 'rate' | 'count'
@@ -25,7 +25,7 @@ function range(e: Estimate, unit: MetricUnit): string {
 }
 
 /**
- * One metric's effect, variant minus control: point estimate, 95% CI bar around a zero line, and the
+ * One metric's effect, variant minus control: point estimate, CI bar around a zero line, and the
  * relative change. Coloured by the interval, not the point: green only when the whole CI is on the good side
  * of 0, red when it is wholly on the bad side, ink when it spans 0.
  */
@@ -58,7 +58,7 @@ export function MetricCI({ label, estimate: e, unit, higherIsBetter }: MetricCIP
       <div className="flex flex-col text-right">
         <span className={`text-body font-semibold ${text}`}>{point(e, unit)}</span>
         <span className="text-small text-ink-muted">
-          95% CI <span className="whitespace-nowrap">{range(e, unit)}</span>
+          {ciLevel(e.level)} <span className="whitespace-nowrap">{range(e, unit)}</span>
           {spansZero && ' · includes 0'}
         </span>
       </div>

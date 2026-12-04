@@ -17,7 +17,7 @@ BOOT_CHUNK = 200
 
 
 class Estimate(BaseModel):
-    """Treatment minus control, absolute and relative to control, with 95% percentile-bootstrap CIs."""
+    """Treatment minus control, absolute and relative to control, with percentile-bootstrap CIs at `level`."""
 
     diff: float
     rel: float
@@ -25,6 +25,7 @@ class Estimate(BaseModel):
     ci_high: float
     rel_ci_low: float
     rel_ci_high: float
+    level: float = 0.95  # stored readouts from before the variant correction have no level: they were 95%
 
 
 def per_customer_metrics(
@@ -90,21 +91,24 @@ def _boot_means(x: np.ndarray, n_boot: int, rng: np.random.Generator) -> np.ndar
     return out
 
 
-def bootstrap_diff(y_t: np.ndarray, y_c: np.ndarray, n_boot: int = 2000, seed: int = 0) -> Estimate:
-    """Mean difference with a 95% percentile bootstrap CI, each arm resampled on its own."""
+def bootstrap_diff(y_t: np.ndarray, y_c: np.ndarray, n_boot: int = 2000, seed: int = 0, level: float = 0.95) -> Estimate:
+    """Mean difference with a percentile bootstrap CI at `level`, each arm resampled on its own."""
     t = np.asarray(y_t, dtype=float)
     c = np.asarray(y_c, dtype=float)
     diff = float(t.mean() - c.mean())
     rel = float(_rel(diff, c.mean()))
     if np.ptp(t) == 0 and np.ptp(c) == 0:  # constant inputs: nothing to resample (Review Focus 2)
-        return Estimate(diff=diff, rel=rel, ci_low=diff, ci_high=diff, rel_ci_low=rel, rel_ci_high=rel)
+        return Estimate(diff=diff, rel=rel, ci_low=diff, ci_high=diff, rel_ci_low=rel, rel_ci_high=rel, level=level)
     rng = np.random.default_rng(seed)
     mt, mc = _boot_means(t, n_boot, rng), _boot_means(c, n_boot, rng)
     d = mt - mc
     r = _rel(d, mc)
-    lo, hi = np.quantile(d, [0.025, 0.975])
-    rlo, rhi = np.quantile(r, [0.025, 0.975])
-    return Estimate(diff=diff, rel=rel, ci_low=float(lo), ci_high=float(hi), rel_ci_low=float(rlo), rel_ci_high=float(rhi))
+    tail = (1 - level) / 2
+    lo, hi = np.quantile(d, [tail, 1 - tail])
+    rlo, rhi = np.quantile(r, [tail, 1 - tail])
+    return Estimate(
+        diff=diff, rel=rel, ci_low=float(lo), ci_high=float(hi), rel_ci_low=float(rlo), rel_ci_high=float(rhi), level=level
+    )
 
 
 def verdict(
@@ -117,7 +121,9 @@ def verdict(
 ) -> Verdict:
     """The pre-registered decision rule, in order: stop, scale, hold, unclear.
 
-    Only the guardrails pre-registered in `guardrails` can stop a test.
+    Only the guardrails pre-registered in `guardrails` count. A guardrail stops a test when harm past its limit
+    is shown (point past the limit, CI clear of 0). To scale, each guardrail must instead be shown within its
+    limit (non-inferiority: the harmful end of its CI inside the limit); otherwise the verdict is unclear.
     """
     mde = rule.mde_rel or 0.0
     churn_breach = (
@@ -128,7 +134,9 @@ def verdict(
     )
     if gp.ci_high < 0 or churn_breach or send_breach:
         return "stop"
-    if gp.ci_low > 0 and gp.rel >= mde:
+    churn_safe = "churn" not in guardrails or churn.ci_high <= rule.max_churn_increase_pp / 100
+    send_safe = "send_rate" not in guardrails or send.rel_ci_low >= -rule.max_send_rate_drop_rel
+    if gp.ci_low > 0 and gp.rel >= mde and churn_safe and send_safe:
         return "scale"
     band = mde * abs(baseline_gp)
     if -band <= gp.ci_low and gp.ci_high <= band:
