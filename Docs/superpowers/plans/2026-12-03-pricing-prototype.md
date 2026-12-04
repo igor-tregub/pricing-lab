@@ -149,9 +149,9 @@ Part B: needed only for the public showcase (before Task 22)
 These are not needed to build or run the app locally. Do them when Task 22 starts.
 
 - [x] **Step 1: Docker Desktop (user).** Download from docker.com, install, start it once. Check: `docker --version` and `docker run hello-world`.
-- [ ] **Step 2: Render account (user).** Sign up at render.com (free tier, no card) and connect it to the GitHub account. Task 22 step 4 deploys from there.
-- [ ] **Step 3: Make the repo public (user decides, agent can run it on the user's word).** `gh repo edit --visibility public --accept-visibility-change-consequences`. Check the history first: nothing private in commits or `Docs/`.
-- [ ] **Step 4: Turn on branch protection for `main` (free once public).** On GitHub: Settings → Branches → add a rule for `main`: require a pull request before merging, and require the `backend` and `frontend` status checks (the CI job names) to pass.
+- [x] **Step 2: Render account (user).** Sign up at render.com (free tier, no card) and connect it to the GitHub account. Task 22 step 4 deploys from there.
+- [x] **Step 3: Make the repo public (user decides, agent can run it on the user's word).** `gh repo edit --visibility public --accept-visibility-change-consequences`. Check the history first: nothing private in commits or `Docs/`.
+- [x] **Step 4: Turn on branch protection for `main` (free once public).** On GitHub: Settings → Branches → add a rule for `main`: require a pull request before merging, and require the `backend` and `frontend` status checks (the CI job names) to pass.
 
 ---
 
