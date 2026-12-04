@@ -8,7 +8,7 @@ Figures marked *estimate* are typical industry ranges, not any one company's num
 
 A customer in Berlin sends €400 to a family member in Warsaw. They see one transaction: pay in euros, the recipient gets złoty minutes later. Behind it, two flows run at different speeds:
 
-- **Each transfer:** the remittance company collects the customer's euros in Germany and pays the recipient in złoty in Poland *from money it already holds there* (its *pre-funded float*). No money crosses the border at the moment of the transfer, which is how payouts can be near-instant.
+- **Each transfer:** the remittance company collects the customer's euros into its account at a German bank and pays the recipient in złoty in Poland *from money it already holds there* (its *pre-funded float*). No money crosses the border at the moment of the transfer, which is how payouts can be near-instant.
 - **In bulk:** once a day or a few times a week, the company converts the euros it has collected with an FX provider (usually a bank) and wires the złoty to Poland to top up the float.
 
 The company earns from what the customer pays above the mid-market value of the money: a **fee** and an **FX margin** (a customer rate worse than the mid-market rate). It pays others to collect the money, check it, convert it, hold it abroad and pay it out.
@@ -22,26 +22,31 @@ sequenceDiagram
     autonumber
     actor S as Sender in Germany
     participant SB as Sender's bank
+    participant CB as Company's bank in Germany,<br/>safeguarded account in €
     participant C as Remittance company
-    participant L as Bank in Poland,<br/>holds the company's float
-    actor R as Recipient in Poland
     participant F as FX provider (a bank)
+    participant PB as Company's bank in Poland,<br/>float account in PLN
+    participant RB as Recipient's bank
+    actor R as Recipient in Poland
 
     rect rgba(80, 140, 230, 0.12)
     Note over S,R: Each transfer, in seconds or minutes
     S->>C: Asks to send €400 to Poland
     C-->>S: Quote: fee €0.99 and rate 4.233 PLN per €<br/>(mid-market is 4.250, the gap is the FX margin)
-    S->>SB: Pays €400.99 by bank transfer or open banking
-    SB->>C: €400.99 reaches the company's safeguarded account<br/>Company pays its bank €0.05 to receive it
+    S->>SB: Authorises a €400.99 payment<br/>by bank transfer or open banking
+    SB->>CB: Sends €400.99 over SEPA<br/>Company pays its bank €0.05 to receive it
+    CB-->>C: Confirms the money has arrived
     C->>C: Sanctions and fraud checks<br/>Company pays screening tools €0.05
-    C->>L: Instructs payout of 1,693.20 PLN from its float
-    L->>R: 1,693.20 PLN arrives in the recipient's account<br/>Company pays the bank or payout partner €0.15
+    C->>PB: Instructs a payout of 1,693.20 PLN from its float
+    PB->>RB: Sends 1,693.20 PLN over Express Elixir,<br/>Poland's instant payment system<br/>Company pays its Polish bank €0.15
+    RB->>R: Credits the recipient's account<br/>(normally free for the recipient)
     end
 
     rect rgba(140, 140, 140, 0.12)
-    Note over C,F: In bulk, once a day or a few times a week
-    C->>F: Sells the day's euros for złoty at close to mid-market<br/>Company pays a 0.10% spread (€0.40 on this transfer)
-    F->>L: Wires the złoty to top up the float<br/>Company pays for money waiting in the float (€0.10)<br/>and wire fees shared across all transfers
+    Note over CB,PB: In bulk, once a day or a few times a week
+    C->>F: Sells the day's euros for złoty at close to mid-market
+    CB->>F: Sends the euros<br/>Company pays a 0.10% spread (€0.40 on this transfer)
+    F->>PB: Delivers the złoty to top up the float<br/>Company pays for money waiting in the float (€0.10)<br/>and wire fees shared across all transfers
     end
 ```
 
@@ -49,17 +54,25 @@ sequenceDiagram
 
 | Item | Amount | Paid by | Paid to |
 |---|---|---|---|
-| What the sender pays | €400.99 | Sender | Remittance company |
-| What the recipient gets | 1,693.20 PLN, worth €398.40 at mid-market | Remittance company (from its float) | Recipient |
+| What the sender pays | €400.99 | Sender, from their bank | Remittance company, into its safeguarded account at a German bank |
+| What the recipient gets | 1,693.20 PLN, worth €398.40 at mid-market | Remittance company, from its float at a Polish bank | Recipient, into their own bank account |
 | **Sender's total cost** | **€2.59** (fee €0.99 + FX margin €1.60) | Sender | Remittance company: this is its revenue |
 | Receiving the payment | €0.05 | Remittance company | Its bank in Germany |
 | Sanctions and fraud checks | €0.05 | Remittance company | Screening providers |
-| Payout | €0.15 | Remittance company | Bank or payout partner in Poland |
+| Payout | €0.15 | Remittance company | Its bank in Poland (or a payout partner) |
 | FX spread | €0.40 (0.10%) | Remittance company | FX provider |
 | Cost of the float, wire fees and fraud allowance | €0.20 (0.05%) | Remittance company | Lenders or its own capital; banks; fraud losses |
 | **Company's gross profit** | **€1.74** (€2.59 − €0.85) | | |
 
 The €1.74 is what the prototype's formula gives for €400 on DE→PL: €0.99 + €400 × 40 bps − (€0.25 + €400 × 15 bps). The fixed costs (€0.25: receiving, checks, payout) and the percentage costs (15 bps: FX spread, float and other) are the prototype's `cost_fixed_eur` and `cost_bps`.
+
+**Who holds the money at each point**
+
+- **The company never holds cash itself.** Customers' money sits in the company's accounts at banks. Because the company is a regulated payment or e-money institution, the account that receives customers' money is a *safeguarded* account, kept separate from the company's own money so that customers are protected if the company fails.
+- **It has accounts on both sides.** A collection account in each country it collects from (here, euros in Germany), and a float account in each country it pays out to (here, złoty in Poland). Payouts come from the float, which is why they are fast.
+- **The recipient is paid by their own bank.** The company's Polish bank sends the złoty over Poland's domestic payment system, and the recipient's bank credits their account. For cash pickup, an agent hands over the cash instead; for a mobile wallet, the wallet provider credits the wallet.
+- **Where the company has no local account**, a payout partner (a local bank or payment company) holds the float and makes the payouts for a fee per payout.
+- **The bulk wire may pass through correspondent banks**: banks that hold accounts with each other and pass cross-border payments along. The company doesn't choose them; their fees are part of the wire fees.
 
 The sender's own bank may charge the sender for the outgoing payment; that is the sender's cost, not the company's, and is usually zero for a euro payment within the EU. Card funding would add a percentage card fee paid by the company to its card acquirer (see the next section).
 
