@@ -632,7 +632,7 @@ Two fixes from the [best-practice assessment](Pricing%20Experiments%20-%20Best%2
 - If wrong: none; stored verdicts from before the fix keep the old rule, by design.
 - Decided by: Claude.
 
-## [Task 23: Trust checks on the readout](superpowers/plans/2026-12-03-pricing-prototype.md#task-23-trust-checks-on-the-readout) · PR to follow
+## [Task 23: Trust checks on the readout](superpowers/plans/2026-12-03-pricing-prototype.md#task-23-trust-checks-on-the-readout) · [PR #5](https://github.com/igor-tregub/pricing-lab/pull/5)
 
 A "Trust checks" card on every new readout: a sample ratio check and a pre-period balance check (decision 23).
 

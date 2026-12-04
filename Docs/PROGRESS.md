@@ -437,7 +437,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 23: Trust checks on the readout (2026-12-04)
 
-- **Branch / PR:** `task-23-trust-checks`, PR_LINK
+- **Branch / PR:** `task-23-trust-checks`, https://github.com/igor-tregub/pricing-lab/pull/5
 - **Built:**
   - `app/experiments/trust.py`: `srm_check` (chi-squared of customers per arm against the planned split, fails below p = 0.001) and `balance_check` (pre-period GP and send rate, variant vs control, 95% bootstrap); `Readout.trust`, optional so stored readouts still load.
   - Readout page: a "Trust checks" card (planned vs observed split with the p-value; pre-period balance, information only); a danger banner and an "Untrusted" mark on the verdict when the split check fails. `pValue` formatter; the untrusted badge in the style guide.
