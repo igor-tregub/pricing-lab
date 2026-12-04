@@ -713,7 +713,7 @@ A "Price response" card: each variant's price change and elasticity of transfers
 - If wrong: none.
 - Decided by: Claude.
 
-## [Task 27: Clustering attribute selector and on-demand elbow](superpowers/plans/2026-12-03-pricing-prototype.md#task-27-clustering-attribute-selector-and-on-demand-elbow) · PR_LINK
+## [Task 27: Clustering attribute selector and on-demand elbow](superpowers/plans/2026-12-03-pricing-prototype.md#task-27-clustering-attribute-selector-and-on-demand-elbow) · [PR #10](https://github.com/igor-tregub/pricing-lab/pull/10)
 
 The user picks the clustering attributes and asks for the elbow chart with a button (decision 32).
 

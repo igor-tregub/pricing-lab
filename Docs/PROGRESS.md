@@ -492,7 +492,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 27: Clustering attribute selector and on-demand elbow (2026-12-04)
 
-- **Branch / PR:** `task-27-cluster-attributes`, PR_LINK
+- **Branch / PR:** `task-27-cluster-attributes`, https://github.com/igor-tregub/pricing-lab/pull/10
 - **Built:**
   - `app/clustering/kproto.py`: `GROUPS` (behaviour, demographics), `algorithm` and one model wrapper over k-means, k-modes and k-prototypes; `elbow`, `fit_clusters`, `project_2d` and `describe.propose_rules` take the selected attributes.
   - `app/clustering/api.py`: `GET /api/clustering/attributes`; `attributes` on elbow and run (422 when empty, unknown or repeated); the elbow is no longer cached; runs return `algorithm` and `attributes`, and a saved segment's `source_meta` records them.
