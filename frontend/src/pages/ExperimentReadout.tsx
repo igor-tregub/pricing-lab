@@ -1,0 +1,391 @@
+import { useQuery } from '@tanstack/react-query'
+import { Eye, EyeOff } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Link, Navigate, useParams } from 'react-router'
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { api } from '../api/client'
+import type { Estimate, Experiment, MetricKey, Readout, Segment, Verdict } from '../api/types'
+import { MetricCI, type MetricUnit } from '../components/MetricCI'
+import { VerdictBadge } from '../components/VerdictBadge'
+import { Alert, Badge, Button, Card, PageHeader, Stat } from '../components/ui'
+import {
+  compactMoney,
+  corridor,
+  count,
+  day,
+  decimal,
+  effect,
+  interval,
+  money,
+  pct,
+  signedBps,
+  signedMoney,
+} from '../lib/format'
+import { ARM_COLORS, COLORS } from '../lib/tokens'
+
+const METRICS: { key: MetricKey; label: string; unit: MetricUnit; higherIsBetter: boolean }[] = [
+  { key: 'gp_per_customer', label: 'GP per customer (primary)', unit: 'eur', higherIsBetter: true },
+  { key: 'send_rate', label: 'Transfers per customer per 30 days', unit: 'count', higherIsBetter: true },
+  { key: 'churn_rate', label: 'Churn rate', unit: 'rate', higherIsBetter: false },
+  { key: 'volume_per_customer', label: 'Volume per customer', unit: 'eur', higherIsBetter: true },
+  { key: 'revenue_per_customer', label: 'Revenue per customer', unit: 'eur', higherIsBetter: true },
+]
+
+const VERDICT_TEXT: Record<Verdict, string> = {
+  scale: 'GP per customer is clearly up by at least the MDE, and no guardrail was breached.',
+  hold: 'The effect on GP per customer is clearly smaller than the MDE either way.',
+  stop: 'GP per customer is clearly down, or a pre-registered guardrail was breached.',
+  unclear: 'The interval is too wide to call: it spans both zero and the MDE.',
+}
+
+function armColor(arm: string): string {
+  return ARM_COLORS[arm as keyof typeof ARM_COLORS] ?? COLORS.inkSubtle
+}
+
+function includesZero(e: Estimate): boolean {
+  return e.ci_low <= 0 && e.ci_high >= 0
+}
+
+/** One line per arm; control dashed. */
+function DailyChart({ readout, field, title, money: isMoney }: { readout: Readout; field: 'transfers' | 'gp'; title: string; money?: boolean }) {
+  const arms = Object.keys(readout.n_by_arm)
+  const data = useMemo(() => {
+    const byDate = new Map<string, Record<string, number | string>>()
+    for (const d of readout.daily) {
+      const row = byDate.get(d.date) ?? { date: d.date }
+      // Per customer in the arm, so arms of different sizes compare.
+      row[d.arm] = d[field] / Math.max(1, readout.n_by_arm[d.arm] ?? 1)
+      byDate.set(d.date, row)
+    }
+    return [...byDate.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)))
+  }, [readout, field])
+  const fmt = (v: number) => (isMoney ? money(v) : decimal(v, 3))
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-body font-semibold">{title}</h3>
+      <div className="h-56">
+        <ResponsiveContainer>
+          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
+            <CartesianGrid stroke={COLORS.line} vertical={false} />
+            <XAxis dataKey="date" tickFormatter={(d: string) => day(d).slice(0, 6)} tick={{ fontSize: 12, fill: COLORS.inkMuted }} minTickGap={24} />
+            <YAxis tickFormatter={fmt} tick={{ fontSize: 12, fill: COLORS.inkMuted }} width={60} />
+            <Tooltip formatter={(v) => fmt(Number(v))} labelFormatter={(d) => day(String(d))} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            {arms.map((arm) => (
+              <Line
+                key={arm}
+                type="monotone"
+                dataKey={arm}
+                name={arm === 'control' ? 'Control' : `Variant ${arm}`}
+                stroke={armColor(arm)}
+                strokeWidth={2}
+                strokeDasharray={arm === 'control' ? '6 4' : undefined}
+                dot={false}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
+function Exploratory() {
+  return <Badge dashed>Exploratory</Badge>
+}
+
+const TH = 'label px-3 py-2 text-left'
+const TD = 'px-3 py-2'
+
+export default function ExperimentReadout() {
+  const { id } = useParams()
+  const [truth, setTruth] = useState(false)
+  const exp = useQuery({ queryKey: ['experiment', id], queryFn: () => api.get<Experiment>(`/api/experiments/${id}`), retry: false })
+  const segments = useQuery({ queryKey: ['segments'], queryFn: () => api.get<Segment[]>('/api/segments') })
+
+  const breadcrumb = (
+    <Link to="/experiments" className="text-primary hover:underline">
+      Experiments
+    </Link>
+  )
+  if (exp.isError) {
+    return (
+      <>
+        <PageHeader breadcrumb={breadcrumb} title="Experiment" />
+        <Alert tone="danger" title="No such experiment." />
+      </>
+    )
+  }
+  if (!exp.data) return <PageHeader breadcrumb={breadcrumb} title="Loading…" />
+  if (exp.data.status === 'draft' || !exp.data.readout) return <Navigate to={`/experiments/${id}/edit`} replace />
+
+  const { spec } = exp.data
+  const r = exp.data.readout
+  const rule = spec.prereg.decision_rule
+  const names = new Map(segments.data?.map((s) => [s.segment_id, s.name]))
+  const priceSummary = (overrides: Experiment['spec']['variants'][number]['overrides']) =>
+    overrides.length === 0
+      ? 'Same as control'
+      : overrides
+          .map((o) => {
+            const where = o.corridor_id ? corridor(o.corridor_id) : 'all corridors'
+            const parts = [
+              o.fee_eur != null && `fee ${money(o.fee_eur)}`,
+              o.fee_delta_eur != null && `fee ${signedMoney(o.fee_delta_eur)}`,
+              o.fx_margin_bps != null && `FX ${o.fx_margin_bps} bps`,
+              o.fx_delta_bps != null && `FX ${signedBps(o.fx_delta_bps)}`,
+            ].filter(Boolean)
+            return `${where}: ${parts.join(', ')}`
+          })
+          .join('; ')
+
+  return (
+    <>
+      <PageHeader
+        breadcrumb={<>{breadcrumb} / <span className="font-mono">{id}</span></>}
+        title={exp.data.name}
+        status={<Badge tone="info">Completed{exp.data.run_at ? ` · ${day(exp.data.run_at.slice(0, 10))}` : ''}</Badge>}
+      />
+
+      <Card title="Pre-registration">
+        <dl className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-3 text-body">
+          <div className="col-span-full">
+            <dt className="label">Hypothesis</dt>
+            <dd>{spec.prereg.hypothesis}</dd>
+          </div>
+          <div>
+            <dt className="label">Segments</dt>
+            <dd>{spec.segment_ids.map((s) => names.get(s) ?? `Segment ${s}`).join(', ')}</dd>
+          </div>
+          <div>
+            <dt className="label">Who and how long</dt>
+            <dd>
+              {count(r.segment_member_total)} in the segments, {pct(spec.eligible_share)} eligible; {r.duration_days} days
+            </dd>
+          </div>
+          <div>
+            <dt className="label">Arms</dt>
+            <dd>
+              {Object.entries(r.n_by_arm)
+                .map(([arm, n]) => `${arm === 'control' ? 'Control' : arm} ${count(n)}`)
+                .join(' · ')}
+            </dd>
+          </div>
+          <div>
+            <dt className="label">Decision rule</dt>
+            <dd>
+              MDE {rule.mde_rel != null ? pct(rule.mde_rel) : '–'}; guardrails:{' '}
+              {spec.prereg.guardrails.length ? spec.prereg.guardrails.map((g) => (g === 'churn' ? `churn ≤ +${rule.max_churn_increase_pp} pp` : `send rate ≥ −${pct(rule.max_send_rate_drop_rel)}`)).join(', ') : 'none'}
+            </dd>
+          </div>
+          {spec.variants.map((v) => (
+            <div key={v.name}>
+              <dt className="label">Variant {v.name}</dt>
+              <dd>{priceSummary(v.overrides)}</dd>
+            </div>
+          ))}
+          <div>
+            <dt className="label">Market model</dt>
+            <dd>Parameters version {r.params_version}</dd>
+          </div>
+        </dl>
+        {r.power?.underpowered && (
+          <Alert tone="warning" title="Underpowered.">
+            At launch this test needed {count(r.power.required_per_arm)} customers per arm and had {count(r.power.available_per_arm)}.
+          </Alert>
+        )}
+      </Card>
+
+      {r.variants.map((v) => (
+        <Card key={v.arm} title={<span className="flex items-center gap-3">Variant {v.arm} vs control <VerdictBadge verdict={v.verdict} /></span>}>
+          <p className="text-body text-ink-muted">{VERDICT_TEXT[v.verdict]}</p>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-6">
+            <Stat
+              label="Annualised GP impact"
+              value={compactMoney(v.annualised_gp_impact_eur)}
+              note="If rolled out to every eligible customer in the segments, at this effect."
+            />
+            <Stat
+              label="GP per customer"
+              value={effect(v.metrics.gp_per_customer.diff, v.metrics.gp_per_customer.rel)}
+              note={`Control: ${money(r.baseline_gp_per_customer)} over ${r.duration_days} days`}
+            />
+          </div>
+          <div>
+            {METRICS.map((m) => (
+              <MetricCI key={m.key} label={m.label} estimate={v.metrics[m.key]} unit={m.unit} higherIsBetter={m.higherIsBetter} />
+            ))}
+          </div>
+          <p className="text-small text-ink-muted">
+            95% bootstrap intervals. GP uses CUPED with pre-period GP; volume, revenue and transfers are winsorised at the 99.5th percentile.
+          </p>
+        </Card>
+      ))}
+
+      <Card title="Daily, per customer in each arm">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-6">
+          <DailyChart readout={r} field="transfers" title="Transfers per customer" />
+          <DailyChart readout={r} field="gp" title="GP per customer" money />
+        </div>
+      </Card>
+
+      <Card title="By corridor" actions={<Exploratory />}>
+        <p className="text-control text-ink-muted">
+          Not pre-registered. With many cuts, some will look significant by chance; use these to form the next hypothesis, not to decide.
+        </p>
+        <div className="overflow-x-auto rounded-control border border-line">
+          <table className="w-full text-body">
+            <thead className="bg-canvas">
+              <tr>
+                <th className={TH}>Corridor</th>
+                <th className={TH}>Variant</th>
+                <th className={`${TH} text-right`}>Customers (variant / control)</th>
+                <th className={`${TH} text-right`}>GP per customer</th>
+                <th className={`${TH} text-right`}>95% CI</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.by_corridor.map((c) => (
+                <tr key={`${c.corridor_id}-${c.arm}`} className="border-t border-line">
+                  <td className={`${TD} font-medium`}>{corridor(c.corridor_id)}</td>
+                  <td className={TD}>{c.arm}</td>
+                  <td className={`${TD} text-right`}>
+                    {count(c.n_treatment)} / {count(c.n_control)}
+                  </td>
+                  <td className={`${TD} text-right font-semibold`}>{effect(c.gp_per_customer.diff, c.gp_per_customer.rel)}</td>
+                  <td className={`${TD} text-right text-ink-muted`}>
+                    <span className="whitespace-nowrap">{interval(c.gp_per_customer.ci_low, c.gp_per_customer.ci_high)}</span>
+                    {includesZero(c.gp_per_customer) && <span className="block text-small">includes 0</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {r.by_segment.length > 0 && (
+        <Card title="By segment" actions={<Exploratory />}>
+          <div className="overflow-x-auto rounded-control border border-line">
+            <table className="w-full text-body">
+              <thead className="bg-canvas">
+                <tr>
+                  <th className={TH}>Segment</th>
+                  <th className={TH}>Variant</th>
+                  <th className={`${TH} text-right`}>Customers (variant / control)</th>
+                  <th className={`${TH} text-right`}>GP per customer</th>
+                  <th className={`${TH} text-right`}>95% CI</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.by_segment.map((s) => (
+                  <tr key={`${s.segment_id}-${s.arm}`} className="border-t border-line">
+                    <td className={`${TD} font-medium`}>{s.segment_name}</td>
+                    <td className={TD}>{s.arm}</td>
+                    <td className={`${TD} text-right`}>
+                      {count(s.n_treatment)} / {count(s.n_control)}
+                    </td>
+                    <td className={`${TD} text-right font-semibold`}>{effect(s.gp_per_customer.diff, s.gp_per_customer.rel)}</td>
+                    <td className={`${TD} text-right text-ink-muted`}>
+                      <span className="whitespace-nowrap">{interval(s.gp_per_customer.ci_low, s.gp_per_customer.ci_high)}</span>
+                      {includesZero(s.gp_per_customer) && <span className="block text-small">includes 0</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <Card title="Before and after" actions={<Badge dashed>Secondary: not a controlled comparison</Badge>}>
+        <p className="text-control text-ink-muted">
+          Each arm's last {r.duration_days} days of history against its {r.duration_days} days in the test. Seasonality and churn move both
+          periods, so read the difference between arms above, not this.
+        </p>
+        <div className="overflow-x-auto rounded-control border border-line">
+          <table className="w-full text-body">
+            <thead className="bg-canvas">
+              <tr>
+                <th className={TH}>Arm</th>
+                <th className={`${TH} text-right`}>GP per customer, before</th>
+                <th className={`${TH} text-right`}>GP per customer, during</th>
+                <th className={`${TH} text-right`}>Transfers per 30 days, before</th>
+                <th className={`${TH} text-right`}>Transfers per 30 days, during</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.before_after.map((b) => (
+                <tr key={b.arm} className="border-t border-line">
+                  <td className={`${TD} font-medium`}>{b.arm === 'control' ? 'Control' : `Variant ${b.arm}`}</td>
+                  <td className={`${TD} text-right`}>{money(b.pre.gp_per_customer)}</td>
+                  <td className={`${TD} text-right`}>{money(b.post.gp_per_customer)}</td>
+                  <td className={`${TD} text-right`}>{decimal(b.pre.send_rate)}</td>
+                  <td className={`${TD} text-right`}>{decimal(b.post.send_rate)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card
+        title="Ground truth"
+        actions={
+          <Button size="sm" onClick={() => setTruth((t) => !t)} aria-expanded={truth}>
+            {truth ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            {truth ? 'Hide ground truth' : 'Reveal ground truth'}
+          </Button>
+        }
+      >
+        {!truth ? (
+          <p className="text-control text-ink-muted">
+            The simulator knows what really happened: the same customers at the old price. Reveal it to check the estimate, after reading the
+            result.
+          </p>
+        ) : (
+          <>
+            <p className="text-control text-ink-muted">
+              True effect = each variant customer's simulated GP minus their GP at the old price, same luck. A real test never sees this.
+            </p>
+            <div className="overflow-x-auto rounded-control border border-line">
+              <table className="w-full text-body">
+                <thead className="bg-canvas">
+                  <tr>
+                    <th className={TH}>Variant</th>
+                    <th className={`${TH} text-right`}>Estimated GP effect</th>
+                    <th className={`${TH} text-right`}>95% CI</th>
+                    <th className={`${TH} text-right`}>True GP effect</th>
+                    <th className={`${TH} text-right`}>CI contains the truth</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(r.ground_truth.estimate_vs_truth).map(([arm, t]) => (
+                    <tr key={arm} className="border-t border-line">
+                      <td className={`${TD} font-medium`}>{arm}</td>
+                      <td className={`${TD} text-right`}>{signedMoney(t.estimate)}</td>
+                      <td className={`${TD} text-right text-ink-muted`}>{interval(t.ci_low, t.ci_high)}</td>
+                      <td className={`${TD} text-right font-semibold`}>{signedMoney(t.truth)}</td>
+                      <td className={`${TD} text-right`}>
+                        {t.covered ? <Badge tone="success">Yes</Badge> : <Badge tone="danger">No</Badge>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap gap-6 text-body">
+              <span className="label self-center">Mean price sensitivity (latent)</span>
+              {Object.entries(r.ground_truth.mean_sensitivity_by_arm).map(([arm, s]) => (
+                <span key={arm} className="flex items-center gap-2">
+                  <span className="h-3 w-3 rounded-sm" style={{ background: armColor(arm) }} />
+                  {arm === 'control' ? 'Control' : arm}: {decimal(s, 2)}
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+      </Card>
+    </>
+  )
+}

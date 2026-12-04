@@ -1,0 +1,114 @@
+import json
+
+import pytest
+
+from app.db import connect
+from app.experiments.models import DecisionRule, ExperimentSpec, PreRegistration, PriceOverride, Variant
+from app.experiments.readout import Readout, build_readout
+from app.experiments.runner import run_experiment
+from app.segments.rules import Rule
+from app.segments.store import create_segment
+from app.seed.pipeline import seed_database
+
+DAYS = 28
+
+
+@pytest.fixture(scope="module")
+def conn(tmp_path_factory):
+    c = connect(str(tmp_path_factory.mktemp("ro") / "ro.duckdb"))
+    seed_database(c, n_customers=3000, seed=7)
+    create_segment(c, "UK", [Rule(attribute="send_country", op="eq", value="UK")])  # id 1
+    create_segment(c, "Young", [Rule(attribute="age", op="lt", value=35)])  # id 2, overlaps UK
+    yield c
+    c.close()
+
+
+def spec(**kw) -> ExperimentSpec:
+    base = dict(
+        name="FX +30",
+        segment_ids=[1, 2],
+        control_share=0.5,
+        variants=[Variant(name="A", share=0.5, overrides=[PriceOverride(fx_delta_bps=30)])],
+        duration_days=DAYS,
+        seed=3,
+        prereg=PreRegistration(
+            hypothesis="Thirty more bps lifts GP per customer.",
+            guardrails=["send_rate", "churn"],
+            decision_rule=DecisionRule(mde_rel=0.05),
+        ),
+    )
+    return ExperimentSpec(**{**base, **kw})
+
+
+@pytest.fixture(scope="module")
+def readout(conn):
+    s = spec()
+    return build_readout(run_experiment(conn, s), s), run_experiment(conn, s)
+
+
+def test_n_by_arm_sums_to_assignment(readout):
+    r, run = readout
+    assert sum(r.n_by_arm.values()) == len(run.assignment)
+    assert set(r.n_by_arm) == {"control", "A"}
+
+
+def test_breakdowns_are_exploratory(readout):
+    r, run = readout
+    assert r.by_corridor and all(i.exploratory for i in r.by_corridor)
+    assert {i.corridor_id for i in r.by_corridor} == set(run.assignment.corridor_id)
+    assert {i.segment_id for i in r.by_segment} == {1, 2} and all(i.exploratory for i in r.by_segment)
+
+
+def test_variant_block(readout):
+    r, _ = readout
+    (v,) = r.variants
+    assert v.arm == "A"
+    assert set(v.metrics) == {"gp_per_customer", "send_rate", "churn_rate", "volume_per_customer", "revenue_per_customer"}
+    assert v.verdict in {"scale", "hold", "stop", "unclear"}
+    gp = v.metrics["gp_per_customer"]
+    assert gp.ci_low <= gp.diff <= gp.ci_high
+    assert v.metrics["send_rate"].diff < 0  # +30 bps makes customers send less
+    expected = gp.diff / DAYS * 365 * r.segment_member_total * 1.0
+    assert v.annualised_gp_impact_eur == pytest.approx(expected)
+
+
+def test_daily_before_after_ground_truth(readout):
+    r, run = readout
+    assert sum(d.transfers for d in r.daily) == len(run.sim)
+    assert {b.arm for b in r.before_after} == {"control", "A"}
+    gt = r.ground_truth
+    assert set(gt.mean_sensitivity_by_arm) == {"control", "A"}
+    ids = run.assignment.loc[run.assignment.arm == "A", "customer_id"]
+    truth = (run.sim[run.sim.customer_id.isin(ids)].gp_eur.sum() - run.counterfactual[run.counterfactual.customer_id.isin(ids)].gp_eur.sum()) / len(ids)
+    assert gt.true_gp_effect_per_customer["A"] == pytest.approx(truth)
+    assert gt.estimate_vs_truth["A"].truth == pytest.approx(truth)
+
+
+def test_power_and_params_recorded(readout):
+    r, _ = readout
+    assert r.params_version == 1
+    assert r.power is not None and r.power.available_per_arm > 0
+
+
+def test_readout_round_trips_as_json(readout):
+    r, _ = readout
+    assert Readout.model_validate_json(r.model_dump_json()) == r
+    json.loads(r.model_dump_json())
+
+
+def test_identical_variant_still_reads_out(conn):  # Review Focus 2
+    s = spec(variants=[Variant(name="Same", share=0.5, overrides=[])], duration_days=7, segment_ids=[1])
+    r = build_readout(run_experiment(conn, s), s)
+    assert r.variants[0].verdict in {"hold", "unclear"}
+    assert r.by_segment == []  # one segment: no per-segment breakdown
+    assert r.ground_truth.true_gp_effect_per_customer["Same"] == 0
+
+
+def test_gp_is_cuped_on_raw_gp_without_winsorising(readout):  # D69: winsorising biased GP toward zero
+    from app.experiments.analysis import cuped, per_customer_metrics
+
+    r, run = readout
+    m = per_customer_metrics(run.assignment, run.sim, run.churn, run.pre, DAYS)
+    y = cuped(m["gp"].to_numpy(), m["gp_pre"].to_numpy())
+    t = (m["arm"] == "A").to_numpy()
+    assert r.variants[0].metrics["gp_per_customer"].diff == pytest.approx(y[t].mean() - y[~t].mean(), abs=1e-12)

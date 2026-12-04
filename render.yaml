@@ -1,0 +1,17 @@
+# Render Blueprint: one Docker web service on the free tier.
+# Deploy: Render dashboard → New → Blueprint → pick this repository. Render builds the Dockerfile.
+services:
+  - type: web
+    name: pricing-prototype
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true # redeploys on every push to main
+    envVars:
+      # The database is built on start-up (free instances have no persistent disk, so this happens after every
+      # spin-down). 50,000 customers peak at about 400 MB of the free tier's 512 MB; lower this if starts are slow.
+      - key: PRICING_N_CUSTOMERS
+        value: "50000"
+      - key: PRICING_SEED
+        value: "42"

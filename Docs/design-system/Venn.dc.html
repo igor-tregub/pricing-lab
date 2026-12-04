@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Segment overlap: Venn diagram</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E40AF}
+</style>
+</helmet>
+<div style="width: 1280px; min-height: 1180px; box-sizing: border-box; padding: 64px; background: #F8FAFC; font-family: Inter, system-ui, sans-serif; color: #0F172A; display: flex; flex-direction: column; gap: 32px">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #334155">Components · src/components/VennOrUpset.tsx</div>
+<h1 style="margin: 0; font-size: 32px; line-height: 40px; font-weight: 700">Segment overlap: Venn diagram</h1>
+<p style="margin: 0; font-size: 15px; line-height: 22px; color: #334155; max-width: 820px">Shows how 2–3 rule segments overlap on the Segments dashboard. Every region is a button: pick one to see its rule and customer count, then save it as a segment or use it in an experiment. Try it in Play.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px">
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; box-shadow: 0 1px 2px rgba(15,23,42,0.06); padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Three segments</h2>
+<span style="font-size: 13px; color: #334155">Not to scale: counts carry the size</span>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><span style="width: 12px; height: 12px; border-radius: 999px; background: #1D4ED8"></span>High-value repeat <span style="color: #334155; font-weight: 400; font-variant-numeric: tabular-nums">9,840</span></span>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><span style="width: 12px; height: 12px; border-radius: 999px; background: #EA580C"></span>UK senders <span style="color: #334155; font-weight: 400; font-variant-numeric: tabular-nums">20,500</span></span>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><span style="width: 12px; height: 12px; border-radius: 999px; background: #0F766E"></span>Lapsing 60d+ <span style="color: #334155; font-weight: 400; font-variant-numeric: tabular-nums">6,950</span></span>
+</div>
+
+<div style="position: relative; width: 480px; height: 420px; align-self: center">
+<svg width="480" height="420" viewBox="0 0 480 420" aria-hidden="true" style="position: absolute; left: 0; top: 0">
+<circle cx="180" cy="160" r="130" fill="rgba(29,78,216,0.14)" stroke="#1D4ED8" stroke-width="2"></circle>
+<circle cx="300" cy="160" r="130" fill="rgba(234,88,12,0.14)" stroke="#EA580C" stroke-width="2"></circle>
+<circle cx="240" cy="264" r="130" fill="rgba(15,118,110,0.14)" stroke="#0F766E" stroke-width="2"></circle>
+</svg>
+<sc-for list="{{ regions }}" as="r" hint-placeholder-count="7">
+<sc-if value="{{ r.selected }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-pressed="true" aria-label="{{ r.aria }}" onClick="{{ r.pick }}" style="position: absolute; left: {{ r.x }}px; top: {{ r.y }}px; transform: translate(-50%, -50%); min-width: 64px; height: 44px; padding: 0 10px; border-radius: 999px; border: 2px solid #0F172A; background: #FFFFFF; box-shadow: 0 2px 6px rgba(15,23,42,0.18); color: #0F172A; font: 700 15px/20px Inter, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer">{{ r.count }}</button>
+</sc-if>
+<sc-if value="{{ r.unselected }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-pressed="false" aria-label="{{ r.aria }}" onClick="{{ r.pick }}" style="position: absolute; left: {{ r.x }}px; top: {{ r.y }}px; transform: translate(-50%, -50%); min-width: 64px; height: 44px; padding: 0 10px; border-radius: 999px; border: 2px solid transparent; background: transparent; color: #0F172A; font: 600 15px/20px Inter, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer">{{ r.count }}</button>
+</sc-if>
+</sc-for>
+</div>
+
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #334155; font-variant-numeric: tabular-nums; border-top: 1px solid #E2E8F0; padding-top: 12px"><span>In any segment: <strong style="color: #0F172A; font-weight: 600">27,590</strong> (55.2%)</span><span>In none: 22,410 of 50,000</span></div>
+
+<div style="display: flex; flex-direction: column; gap: 12px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 16px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #334155">Selected region</span>
+<span style="font-size: 13px; color: #334155; font-variant-numeric: tabular-nums">{{ selShare }} of base</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 12px"><span style="font-size: 24px; line-height: 32px; font-weight: 700; font-variant-numeric: tabular-nums">{{ selCount }}</span><span style="font-size: 15px; font-weight: 600">{{ selTitle }}</span></div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; color: #334155">{{ selRule }}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button type="button" style="height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 600 14px/20px Inter, sans-serif">Save as segment</button>
+<button type="button" style="height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid #1D4ED8; background: #1D4ED8; color: #FFFFFF; font: 600 14px/20px Inter, sans-serif">Use in experiment</button>
+</div>
+</div>
+</section>
+
+<div style="display: flex; flex-direction: column; gap: 24px">
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Two segments</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><span style="width: 12px; height: 12px; border-radius: 999px; background: #1D4ED8"></span>New customers</span>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><span style="width: 12px; height: 12px; border-radius: 999px; background: #EA580C"></span>DE senders</span>
+</div>
+<div style="position: relative; width: 320px; height: 200px; align-self: center">
+<svg width="320" height="200" viewBox="0 0 320 200" aria-hidden="true" style="position: absolute; left: 0; top: 0">
+<circle cx="120" cy="100" r="90" fill="rgba(29,78,216,0.14)" stroke="#1D4ED8" stroke-width="2"></circle>
+<circle cx="200" cy="100" r="90" fill="rgba(234,88,12,0.14)" stroke="#EA580C" stroke-width="2"></circle>
+</svg>
+<span style="position: absolute; left: 78px; top: 100px; transform: translate(-50%, -50%); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums">6,100</span>
+<span style="position: absolute; left: 160px; top: 100px; transform: translate(-50%, -50%); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums">3,740</span>
+<span style="position: absolute; left: 242px; top: 100px; transform: translate(-50%, -50%); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums">9,560</span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 6px; border: 1px dashed #CBD5E1">
+<span style="font-size: 14px; font-weight: 600; color: #64748B; font-variant-numeric: tabular-nums">0</span>
+<span style="font-size: 13px; line-height: 20px; color: #334155">An empty overlap still shows "0" in grey, so "no overlap" is visible rather than missing.</span>
+</div>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Rules</h2>
+<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 20px; color: #0F172A">
+<li><strong style="font-weight: 600">2–3 segments only.</strong> With 4 or more, the same component switches to an UpSet chart.</li>
+<li><strong style="font-weight: 600">Equal circles.</strong> Area-true Venns can't be drawn for 3 sets; the numbers are the data, so say "not to scale".</li>
+<li><strong style="font-weight: 600">Segment colours</strong> in slot order: blue, orange, teal. Fill at 14%, outline at full strength. Legend always shows each segment's total.</li>
+<li><strong style="font-weight: 600">Counts are live</strong> and de-duplicated, the same way an experiment takes the union of its segments.</li>
+<li><strong style="font-weight: 600">Show the base:</strong> "in any" and "in none" sit under the diagram.</li>
+<li><strong style="font-weight: 600">Accessible:</strong> circles are decoration; each count is a real button with a full label, such as "In all three segments: 830 customers".</li>
+</ul>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1180}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { picked: 'abc' };
+}
+renderVals() {
+const base = 50000;
+const names = { a: 'High-value repeat', b: 'UK senders', c: 'Lapsing 60d+' };
+const defs = [
+{ key: 'a', n: 3210, x: 120, y: 128, title: 'High-value repeat only', rule: 'High-value repeat AND NOT UK senders AND NOT Lapsing 60d+' },
+{ key: 'b', n: 12450, x: 360, y: 128, title: 'UK senders only', rule: 'UK senders AND NOT High-value repeat AND NOT Lapsing 60d+' },
+{ key: 'c', n: 3060, x: 240, y: 340, title: 'Lapsing 60d+ only', rule: 'Lapsing 60d+ AND NOT High-value repeat AND NOT UK senders' },
+{ key: 'ab', n: 4980, x: 240, y: 104, title: 'High-value repeat and UK senders', rule: 'High-value repeat AND UK senders AND NOT Lapsing 60d+' },
+{ key: 'ac', n: 820, x: 172, y: 238, title: 'High-value repeat and Lapsing', rule: 'High-value repeat AND Lapsing 60d+ AND NOT UK senders' },
+{ key: 'bc', n: 2240, x: 308, y: 238, title: 'UK senders and Lapsing', rule: 'UK senders AND Lapsing 60d+ AND NOT High-value repeat' },
+{ key: 'abc', n: 830, x: 240, y: 186, title: 'In all three segments', rule: 'High-value repeat AND UK senders AND Lapsing 60d+' }
+];
+const fmt = (v) => v.toLocaleString('en-GB');
+const picked = this.state.picked;
+const regions = defs.map((d) => ({
+x: d.x, y: d.y,
+count: fmt(d.n),
+aria: d.title + ': ' + fmt(d.n) + ' customers',
+selected: d.key === picked,
+unselected: d.key !== picked,
+pick: () => this.setState({ picked: d.key })
+}));
+const sel = defs.find((d) => d.key === picked) || defs[6];
+return {
+regions: regions,
+selCount: fmt(sel.n),
+selTitle: sel.title,
+selRule: sel.rule,
+selShare: (sel.n / base * 100).toFixed(1) + '%',
+names: names
+};
+}
+}
+</script>
+</body>
+</html>

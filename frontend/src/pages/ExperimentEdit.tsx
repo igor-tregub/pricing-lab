@@ -1,0 +1,541 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { api, ApiError } from '../api/client'
+import type {
+  Experiment,
+  ExperimentSpec,
+  Guardrail,
+  Overlap,
+  PowerSuggestion,
+  PriceOverride,
+  PriceRow,
+  Segment,
+  ValidationIssue,
+} from '../api/types'
+import { CORRIDOR_IDS } from '../api/types'
+import { PriceOverrideTable } from '../components/PriceOverrideTable'
+import { Alert, Button, Card, Field, PageHeader, Select, TextArea } from '../components/ui'
+import { count, pct } from '../lib/format'
+import { useDebounced } from '../lib/useDebounced'
+
+const DURATIONS = Array.from({ length: 12 }, (_, i) => (i + 1) * 7)
+const VARIANT_NAMES = ['A', 'B', 'C']
+const GUARDRAILS: { key: Guardrail; label: string }[] = [
+  { key: 'send_rate', label: 'Send rate (transfers per customer)' },
+  { key: 'churn', label: 'Churn' },
+]
+
+/** What the form holds: numbers as typed (strings), turned into a spec by `toSpec`. */
+interface Form {
+  name: string
+  segmentIds: number[]
+  eligiblePct: string
+  controlPct: string
+  variants: { name: string; sharePct: string; overrides: PriceOverride[] }[]
+  hypothesis: string
+  guardrails: Guardrail[]
+  mdePct: string
+  churnPp: string
+  sendDropPct: string
+  /** null: follow the power suggestion. */
+  duration: number | null
+  seed: number
+}
+
+const NEW_FORM: Form = {
+  name: '',
+  segmentIds: [],
+  eligiblePct: '100',
+  controlPct: '50',
+  variants: [{ name: 'A', sharePct: '50', overrides: [] }],
+  hypothesis: '',
+  guardrails: ['send_rate', 'churn'],
+  mdePct: '',
+  churnPp: '0.5',
+  sendDropPct: '5',
+  duration: null,
+  seed: 42,
+}
+
+function fromSpec(s: ExperimentSpec): Form {
+  const r = s.prereg.decision_rule
+  const p = (x: number) => String(Math.round(x * 1000) / 10)
+  return {
+    name: s.name,
+    segmentIds: s.segment_ids,
+    eligiblePct: p(s.eligible_share),
+    controlPct: p(s.control_share),
+    variants: s.variants.map((v) => ({ name: v.name, sharePct: p(v.share), overrides: v.overrides })),
+    hypothesis: s.prereg.hypothesis,
+    guardrails: s.prereg.guardrails,
+    mdePct: r.mde_rel == null ? '' : p(r.mde_rel),
+    churnPp: String(r.max_churn_increase_pp),
+    sendDropPct: p(r.max_send_rate_drop_rel),
+    duration: s.duration_days,
+    seed: s.seed,
+  }
+}
+
+function num(text: string): number | null {
+  const t = text.trim().replace(',', '.')
+  if (t === '') return null
+  const n = Number(t)
+  return Number.isFinite(n) ? n : null
+}
+
+/** The spec the backend gets, or the problems that stop us building one. */
+function toSpec(f: Form, duration: number): { spec: ExperimentSpec | null; problems: ValidationIssue[] } {
+  const problems: ValidationIssue[] = []
+  const issue = (field: string, message: string) => problems.push({ corridor_id: '', field, message, severity: 'error' })
+  const share = (text: string, field: string, label: string) => {
+    const n = num(text)
+    if (n === null || n <= 0 || n >= 100) issue(field, `${label} must be a percentage between 0 and 100.`)
+    return (n ?? 0) / 100
+  }
+  if (!f.name.trim()) issue('name', 'Give the experiment a name.')
+  if (f.segmentIds.length === 0) issue('segment_ids', 'Pick at least one segment.')
+  const eligible = num(f.eligiblePct)
+  if (eligible === null || eligible <= 0 || eligible > 100) issue('eligible_share', 'Eligible share must be above 0% and at most 100%.')
+  const control = share(f.controlPct, 'control_share', 'Control share')
+  const variants = f.variants.map((v, i) => ({
+    name: v.name,
+    share: share(v.sharePct, `variants.${i}.share`, `${v.name} share`),
+    overrides: v.overrides,
+  }))
+  const mde = num(f.mdePct)
+  const churn = num(f.churnPp)
+  const drop = num(f.sendDropPct)
+  if (churn === null || churn < 0) issue('prereg.decision_rule.max_churn_increase_pp', 'Max churn increase must be 0 or more.')
+  if (drop === null || drop < 0 || drop > 100) issue('prereg.decision_rule.max_send_rate_drop_rel', 'Max send-rate drop must be 0–100%.')
+  if (problems.length) return { spec: null, problems }
+  return {
+    spec: {
+      name: f.name.trim(),
+      segment_ids: f.segmentIds,
+      eligible_share: (eligible ?? 100) / 100,
+      control_share: control,
+      variants,
+      duration_days: duration,
+      seed: f.seed,
+      prereg: {
+        hypothesis: f.hypothesis,
+        primary_metric: 'gp_per_customer',
+        guardrails: f.guardrails,
+        decision_rule: {
+          mde_rel: mde === null ? null : mde / 100,
+          max_churn_increase_pp: churn ?? 0.5,
+          max_send_rate_drop_rel: (drop ?? 5) / 100,
+        },
+      },
+    },
+    problems,
+  }
+}
+
+/** Issues from a 422: our own `{issues}` or FastAPI's list of field errors. */
+function issuesOf(err: unknown): ValidationIssue[] | null {
+  if (!(err instanceof ApiError) || err.status !== 422) return null
+  const detail = (err.body as { detail?: unknown } | null)?.detail
+  if (detail && typeof detail === 'object' && 'issues' in detail) return (detail as { issues: ValidationIssue[] }).issues
+  if (Array.isArray(detail)) {
+    return detail.map((d: { loc?: unknown[]; msg?: string }) => ({
+      corridor_id: '',
+      field: (d.loc ?? []).slice(1).join('.'),
+      message: d.msg ?? 'Not valid.',
+      severity: 'error' as const,
+    }))
+  }
+  return null
+}
+
+function IssueList({ issues }: { issues: ValidationIssue[] }) {
+  const errors = issues.filter((i) => i.severity !== 'warning')
+  const warnings = issues.filter((i) => i.severity === 'warning')
+  return (
+    <div className="flex flex-col gap-2">
+      {errors.length > 0 && (
+        <Alert tone="danger" title={`${errors.length} to fix before running.`}>
+          <ul className="mt-1 list-disc pl-5">
+            {errors.map((i, k) => (
+              <li key={k}>{i.message}</li>
+            ))}
+          </ul>
+        </Alert>
+      )}
+      {warnings.length > 0 && (
+        <Alert tone="warning" title="Worth a look.">
+          <ul className="mt-1 list-disc pl-5">
+            {warnings.map((i, k) => (
+              <li key={k}>{i.message}</li>
+            ))}
+          </ul>
+        </Alert>
+      )}
+    </div>
+  )
+}
+
+export default function ExperimentEdit() {
+  const { id } = useParams()
+  const isNew = id === undefined
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+
+  const segments = useQuery({ queryKey: ['segments'], queryFn: () => api.get<Segment[]>('/api/segments') })
+  const prices = useQuery({ queryKey: ['prices'], queryFn: () => api.get<PriceRow[]>('/api/prices') })
+  const existing = useQuery({
+    queryKey: ['experiment', id],
+    queryFn: () => api.get<Experiment>(`/api/experiments/${id}`),
+    enabled: !isNew,
+    retry: false,
+  })
+
+  const [form, setForm] = useState<Form>(NEW_FORM)
+  const [loaded, setLoaded] = useState(isNew)
+  useEffect(() => {
+    if (existing.data && !loaded) {
+      setForm(fromSpec(existing.data.spec))
+      setLoaded(true)
+    }
+  }, [existing.data, loaded])
+  const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
+
+  // --- Union size of the chosen segments ---
+  const ids = form.segmentIds
+  const overlap = useQuery({
+    queryKey: ['overlap', ids],
+    queryFn: () => api.post<Overlap>('/api/segments/overlap', { segment_ids: ids }),
+    enabled: ids.length >= 2,
+  })
+  const union =
+    ids.length === 0
+      ? 0
+      : ids.length === 1
+        ? (segments.data?.find((s) => s.segment_id === ids[0])?.member_count ?? 0)
+        : overlap.data?.customers
+
+  // --- Power suggestion ---
+  const mde = num(form.mdePct)
+  const eligibleShare = (num(form.eligiblePct) ?? 100) / 100
+  const controlShare = (num(form.controlPct) ?? 50) / 100
+  const powerInput = useDebounced(
+    { segment_ids: ids, eligible_share: eligibleShare, control_share: controlShare, variants_count: form.variants.length, mde_rel: (mde ?? 0) / 100 },
+    300,
+  )
+  const power = useQuery({
+    queryKey: ['power', powerInput],
+    queryFn: () => api.post<PowerSuggestion>('/api/experiments/power', powerInput),
+    enabled:
+      loaded &&
+      powerInput.segment_ids.length > 0 &&
+      powerInput.mde_rel > 0 &&
+      powerInput.control_share > 0 &&
+      powerInput.control_share < 1 &&
+      powerInput.eligible_share > 0 &&
+      powerInput.eligible_share <= 1,
+    retry: false,
+  })
+  const suggested = power.data?.duration_days ?? null
+  const duration = form.duration ?? suggested ?? 28
+  const underpowered = power.data !== undefined && (suggested === null || duration < suggested)
+
+  // --- Validation, live ---
+  const { spec, problems } = useMemo(() => toSpec(form, duration), [form, duration])
+  const debouncedSpec = useDebounced(spec, 300)
+  const validation = useQuery({
+    queryKey: ['validate', debouncedSpec],
+    queryFn: () => api.post<{ issues: ValidationIssue[] }>('/api/experiments/validate', debouncedSpec),
+    enabled: loaded && debouncedSpec !== null,
+    retry: false,
+  })
+  const serverIssues = validation.data?.issues ?? issuesOf(validation.error) ?? []
+  const issues = spec ? serverIssues : problems
+  const settled = spec !== null && debouncedSpec === spec && !validation.isFetching
+  const hasErrors = issues.some((i) => i.severity !== 'warning')
+
+  // --- Save and run ---
+  const save = async (): Promise<number> => {
+    if (!spec) throw new Error('spec is incomplete')
+    if (isNew) return (await api.post<Experiment>('/api/experiments', spec)).experiment_id
+    await api.put<Experiment>(`/api/experiments/${id}`, spec)
+    return Number(id)
+  }
+  const saveDraft = useMutation({
+    mutationFn: save,
+    onSuccess: (eid) => {
+      qc.invalidateQueries({ queryKey: ['experiments'] })
+      if (isNew) navigate(`/experiments/${eid}/edit`, { replace: true })
+    },
+  })
+  const run = useMutation({
+    mutationFn: async () => {
+      const eid = await save()
+      await api.post(`/api/experiments/${eid}/run`, {})
+      return eid
+    },
+    onSuccess: (eid) => {
+      qc.invalidateQueries({ queryKey: ['experiments'] })
+      navigate(`/experiments/${eid}`)
+    },
+  })
+  const runIssues = issuesOf(run.error)
+
+  const breadcrumb = (
+    <Link to="/experiments" className="text-primary hover:underline">
+      Experiments
+    </Link>
+  )
+  if (existing.isError) {
+    return (
+      <>
+        <PageHeader breadcrumb={breadcrumb} title="Experiment" />
+        <Alert tone="danger" title="No such experiment." />
+      </>
+    )
+  }
+  if (existing.data?.status === 'completed') return <Navigate to={`/experiments/${id}`} replace />
+
+  const shareTotal = (num(form.controlPct) ?? 0) + form.variants.reduce((a, v) => a + (num(v.sharePct) ?? 0), 0)
+  const setVariant = (i: number, patch: Partial<Form['variants'][number]>) =>
+    set({ variants: form.variants.map((v, k) => (k === i ? { ...v, ...patch } : v)) })
+
+  return (
+    <>
+      <PageHeader
+        breadcrumb={<>{breadcrumb} / {isNew ? 'New' : <span className="font-mono">{id}</span>}</>}
+        title={isNew ? 'New experiment' : form.name || 'Experiment'}
+        actions={
+          <>
+            <Button onClick={() => saveDraft.mutate()} disabled={!spec || saveDraft.isPending}>
+              Save draft
+            </Button>
+            <Button variant="primary" onClick={() => run.mutate()} disabled={!settled || hasErrors || run.isPending}>
+              {run.isPending ? 'Running…' : 'Run experiment'}
+            </Button>
+          </>
+        }
+      />
+
+      {/* 1. Name and segments */}
+      <Card title="1. Name and who is in it">
+        <Field label="Name" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. UK FX +15 bps" />
+        <fieldset className="flex flex-col gap-2">
+          <legend className="pb-1.5 text-control font-semibold text-ink-muted">Segments (customers in any of them)</legend>
+          {segments.data?.length === 0 && (
+            <Alert tone="info" title="No segments yet.">
+              <Link to="/segments/new" className="text-primary underline">
+                Create one
+              </Link>{' '}
+              first.
+            </Alert>
+          )}
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {segments.data?.map((s) => (
+              <label key={s.segment_id} className="flex items-center gap-2 text-body">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary"
+                  checked={ids.includes(s.segment_id)}
+                  onChange={(e) =>
+                    set({ segmentIds: e.target.checked ? [...ids, s.segment_id] : ids.filter((x) => x !== s.segment_id) })
+                  }
+                />
+                {s.name} <span className="text-ink-muted">({count(s.member_count)})</span>
+              </label>
+            ))}
+          </div>
+          <div className="text-control text-ink-muted">
+            {ids.length === 0
+              ? 'No segments picked.'
+              : union === undefined
+                ? 'Counting…'
+                : `${count(union)} customers in the union${ids.length > 1 ? ', each counted once' : ''}.`}
+          </div>
+        </fieldset>
+      </Card>
+
+      {/* 2. Eligible share and split */}
+      <Card title="2. Eligible share and split">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
+          <Field
+            label="Eligible share"
+            suffix="%"
+            inputMode="decimal"
+            value={form.eligiblePct}
+            onChange={(e) => set({ eligiblePct: e.target.value })}
+            hint={union ? `${count(Math.round(union * eligibleShare))} customers in the test` : undefined}
+          />
+          <Field label="Control" suffix="%" inputMode="decimal" value={form.controlPct} onChange={(e) => set({ controlPct: e.target.value })} />
+          {form.variants.map((v, i) => (
+            <Field
+              key={v.name}
+              label={`Variant ${v.name}`}
+              suffix="%"
+              inputMode="decimal"
+              value={v.sharePct}
+              onChange={(e) => setVariant(i, { sharePct: e.target.value })}
+            />
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className={`text-control ${Math.abs(shareTotal - 100) > 0.01 ? 'font-semibold text-verdict-stop' : 'text-ink-muted'}`}>
+            Arms add up to {pct(shareTotal / 100)}.
+          </span>
+          {form.variants.length < 3 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => set({ variants: [...form.variants, { name: VARIANT_NAMES[form.variants.length], sharePct: '0', overrides: [] }] })}
+            >
+              <Plus size={16} aria-hidden="true" /> Add variant
+            </Button>
+          )}
+          {form.variants.length > 1 && (
+            <Button size="sm" variant="ghost" onClick={() => set({ variants: form.variants.slice(0, -1) })}>
+              <Trash2 size={16} aria-hidden="true" /> Remove variant {form.variants[form.variants.length - 1].name}
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      {/* 3. Variant prices */}
+      <Card title="3. Variant prices">
+        <p className="text-control text-ink-muted">
+          Change every corridor at once in the first row, or type a corridor's own price. Blank cells keep the default.
+        </p>
+        {form.variants.map((v, i) => (
+          <div key={v.name} className="flex flex-col gap-2">
+            <h3 className="text-body font-semibold">Variant {v.name}</h3>
+            <PriceOverrideTable
+              name={v.name}
+              base={prices.data ?? []}
+              targetedCorridors={[...CORRIDOR_IDS]}
+              value={v.overrides}
+              onChange={(overrides) => setVariant(i, { overrides })}
+            />
+          </div>
+        ))}
+      </Card>
+
+      {/* 4. Pre-registration */}
+      <Card title="4. Pre-registration">
+        <TextArea
+          label="Hypothesis"
+          value={form.hypothesis}
+          onChange={(e) => set({ hypothesis: e.target.value })}
+          placeholder="e.g. A 15 bps higher FX margin in the UK raises GP per customer without hurting send rate."
+          hint="Primary metric: gross profit per eligible customer."
+        />
+        <fieldset className="flex flex-col gap-2">
+          <legend className="pb-1.5 text-control font-semibold text-ink-muted">Guardrails</legend>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {GUARDRAILS.map((g) => (
+              <label key={g.key} className="flex items-center gap-2 text-body">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary"
+                  checked={form.guardrails.includes(g.key)}
+                  onChange={(e) =>
+                    set({ guardrails: e.target.checked ? [...form.guardrails, g.key] : form.guardrails.filter((x) => x !== g.key) })
+                  }
+                />
+                {g.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+          <Field
+            label="Minimum detectable effect"
+            suffix="%"
+            inputMode="decimal"
+            value={form.mdePct}
+            onChange={(e) => set({ mdePct: e.target.value })}
+            hint="Smallest lift in GP per customer worth acting on."
+          />
+          <Field
+            label="Max churn increase"
+            suffix="pp"
+            inputMode="decimal"
+            value={form.churnPp}
+            onChange={(e) => set({ churnPp: e.target.value })}
+            hint="Stop if churn rises more than this."
+          />
+          <Field
+            label="Max send-rate drop"
+            suffix="%"
+            inputMode="decimal"
+            value={form.sendDropPct}
+            onChange={(e) => set({ sendDropPct: e.target.value })}
+            hint="Stop if customers send this much less."
+          />
+        </div>
+        <p className="text-control text-ink-muted">
+          Verdict, in order: <strong>Stop</strong> if GP is clearly down or a guardrail is breached; <strong>Scale</strong> if GP is clearly up by
+          at least the MDE; <strong>Hold</strong> if the effect is clearly smaller than the MDE either way; otherwise <strong>Unclear</strong>.
+        </p>
+      </Card>
+
+      {/* 5. Duration */}
+      <Card title="5. Duration">
+        <div className="flex flex-wrap items-end gap-4">
+          <Select
+            label="Duration"
+            className="w-48"
+            value={String(duration)}
+            onChange={(e) => set({ duration: Number(e.target.value) })}
+            options={DURATIONS.map((d) => ({ value: String(d), label: `${d} days (${d / 7} wk)` }))}
+          />
+          {form.duration !== null && suggested !== null && form.duration !== suggested && (
+            <Button variant="ghost" onClick={() => set({ duration: null })}>
+              Use the suggestion
+            </Button>
+          )}
+        </div>
+        <div className="text-control text-ink-muted">
+          {mde === null || mde <= 0
+            ? 'Set the MDE to get a suggested duration.'
+            : ids.length === 0
+              ? 'Pick a segment to get a suggested duration.'
+              : power.isFetching && !power.data
+                ? 'Working out the duration…'
+                : power.data
+                  ? suggested !== null
+                    ? `Suggested: ${suggested} days. Needs ${count(power.data.required_per_arm)} customers per arm; ${count(power.data.available_per_arm)} available.`
+                    : `No duration up to 84 days is enough: even 84 days needs ${count(power.data.required_per_arm)} per arm; ${count(power.data.available_per_arm)} available.`
+                  : null}
+        </div>
+        {underpowered && (
+          <Alert tone="warning" title="Underpowered.">
+            {suggested === null
+              ? 'This test is unlikely to detect the MDE at any duration. Widen the segments, raise the eligible share, or accept a larger MDE.'
+              : `At ${duration} days the test is unlikely to detect a ${mde}% lift; the suggestion is ${suggested} days.`}
+          </Alert>
+        )}
+      </Card>
+
+      {/* 6. Checks */}
+      <Card
+        title="6. Checks"
+        actions={
+          <Button size="sm" onClick={() => validation.refetch()} disabled={!spec || validation.isFetching}>
+            {validation.isFetching ? 'Checking…' : 'Validate'}
+          </Button>
+        }
+      >
+        {issues.length === 0 && settled ? (
+          <Alert tone="info" title="Ready to run.">
+            Membership is frozen at launch; the run takes a few seconds.
+          </Alert>
+        ) : (
+          <IssueList issues={issues} />
+        )}
+        {runIssues && <IssueList issues={runIssues} />}
+        {run.isError && !runIssues && <Alert tone="danger" title="The run failed.">Try again; if it keeps failing, check the backend log.</Alert>}
+        {saveDraft.isSuccess && !isNew && <Alert tone="info" title="Draft saved." />}
+      </Card>
+    </>
+  )
+}

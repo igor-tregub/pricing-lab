@@ -1,0 +1,1077 @@
+# Pricing Prototype Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+> **Team workflow: one branch and one pull request per task (REQUIRED).** The work simulates a product team's flow on GitHub. The context may be compacted or cleared between tasks, so progress must live in files, not only in chat.
+> 1. **Before starting a task:**
+>    - `git switch main && git pull`, then read `Docs/PROGRESS.md` and this plan's checkboxes to see where work stands;
+>    - check the previous task's PR is merged; if not, stop and tell the user;
+>    - create the task branch: `git switch -c task-NN-<short-name>` (e.g. `task-02-pricing-economics`).
+> 2. **During the task:** commit on the task branch only, never on `main`. The "Commit with …" lines in each task are the commit messages.
+> 3. **After finishing the task, on the task branch:**
+>    - tick its checkboxes in this plan;
+>    - append an entry to `Docs/PROGRESS.md` with: task number and name, branch, PR link, what was built (2–4 lines), test results (pass/fail with counts), deviations from the plan, open issues or questions, and the next task with its first step;
+>    - add this task's section to `Docs/build-decisions.md`: the task name linked to its plan section, the PR link, a one-line description, and each decision as `D<n>` (continuing the numbering) with the decision, **Why**, **If wrong** and **Decided by**. A task with no decisions gets the section with "No decisions beyond the plan.";
+>    - commit, then `git push -u origin <branch>`;
+>    - open a PR with `gh pr create --base main`. Title = the task's commit message. Body: what changed, how it was tested (commands and results), deviations, and a link to the task in this plan;
+>    - wait for CI on the PR (`gh pr checks --watch`). If it fails, fix on the same branch and push again.
+> 4. **Stop.** Post the same short summary and the PR link in chat, and wait. The user reviews and **squash-merges the PR on GitHub**; the agent never merges. Never start the next task until the user says so.
+> 5. **After the user merges:** `git switch main && git pull`, delete the local task branch (`git branch -d <branch>`), then go to step 1 for the next task.
+>
+> The repo is **private** while building (Task 0) and becomes **public** before the showcase (Task 22). Branch protection is not available on free private repos, so the rules above are followed by process, not enforced by GitHub, until the repo goes public.
+
+**Goal:** A local and hosted web app that generates a synthetic remittance customer base, segments it (rules and k-prototypes), and runs simulated, pre-registered pricing experiments with a statistically honest readout.
+
+**Architecture:** A Python FastAPI backend owns the data (a DuckDB file), seeding, the behaviour engine, statistics and clustering, and exposes a JSON API under `/api`. A React + TypeScript SPA (Vite) calls that API and renders 11 screens. One behaviour engine (`app/market/engine.py`) generates the 12-month history *and* simulates every experiment, so history and experiments obey the same model.
+
+**Tech Stack:** Python 3.12, uv, FastAPI, Pydantic v2, DuckDB, pandas, numpy, scipy, scikit-learn, kmodes, Faker, pytest; Node ≥ 22.22 (CI: Node 24), React 19, TypeScript, Vite, react-router v8 (declarative mode), @tanstack/react-query, Recharts, Tailwind CSS, lucide-react, @fontsource (Inter, JetBrains Mono), Vitest + Testing Library, Playwright (smoke only).
+
+**Spec:** `Docs/Pricing Prototype - Decision Log.md` (wins where it differs from the PRD), `Docs/Pricing Prototype - PRD.md`. UI reference: `Docs/design-system/` (built into code by Task 1b).
+
+## Global Constraints
+
+- All money is in **EUR**, floats rounded to 2 dp for display. Fees are in EUR, FX margin and costs in **integer basis points (bps)** of the send amount. No currency conversion is modelled.
+- Gross profit per transfer: `GP = fee_eur + amount × fx_margin_bps/10_000 − (cost_fixed_eur + amount × cost_bps/10_000)`.
+- Seeded and reproducible: the same seed gives byte-identical data and readouts. The default seed is `42`, with `50_000` customers and `365` days of history ending `2026-11-30` ("today").
+- Corridors are fixed to the 12 in Task 2. Each customer sends on exactly one corridor (their `corridor_id`).
+- A customer's latent `price_sensitivity` is **never** exposed by list, feature, segment or clustering APIs. It appears only in the experiment readout's ground-truth block.
+- All PRD customer attributes (including gender and nationality) are usable in segment rules and clustering (decision 6).
+- Segment rules are a flat AND list. Operators: `eq, ne, lt, lte, gt, gte, between, in`.
+- Experiments: one control plus 1–3 variants. Primary metric: GP per eligible customer. Duration is whole weeks, 7–84 days.
+- No authentication. There is no audit log of price changes (decision 20).
+- Backend API prefix: `/api`. Frontend dev server proxies `/api` to `localhost:8000`.
+- Paths are relative to the repository root. The backend lives in `backend/`, the frontend in `frontend/`.
+
+## Review Focus
+
+1. **An empty or tiny eligible group.** A segment union with fewer than 100 customers per arm is rejected at validation with a clear message; it must not crash the simulation (test in Task 12).
+2. **Zero-variance metrics.** For example, a variant priced the same as default, or a metric where every value is 0 (churn in a 7-day run). CUPED must use θ=0 when var(X)=0, the bootstrap CI must be [0,0], and the verdict comes from the rule rather than a crash (test in Task 16).
+3. **Customers with no pre-period activity.** New customers and those already churned in history get a pre-period covariate of 0 and stay in the analysis (test in Task 16).
+4. **Prices that lose money at small amounts.** For example `fee=0, fx=10 bps` on UK→NG: `PUT /api/prices` and experiment validation both return 422 with per-cell messages naming the corridor and the reference amount (tests in Tasks 2 and 7).
+5. **Changing the world after a run.** After a market-params edit or a data regeneration, existing readouts still show their stored results. Regeneration deletes experiments and keeps segment definitions, and the UI confirms this first (tests in Tasks 17 and 21).
+
+---
+
+## File Structure
+
+```
+Makefile                      dev / test / seed / validate / build targets
+CLAUDE.md                     how to work in this repo (commands, conventions)
+.github/workflows/ci.yml      CI: backend + frontend tests on every PR (Task 1)
+Dockerfile, render.yaml       single-image deploy (Task 22)
+backend/
+  pyproject.toml
+  app/
+    main.py                   FastAPI app, router mounting, static SPA serving
+    db.py                     DuckDB connection + schema DDL
+    pricing/corridors.py      CORRIDORS constant
+    pricing/economics.py      gross_profit, total_cost_pct
+    pricing/validation.py     validate_prices
+    pricing/api.py            /api/prices
+    market/params.py          MarketParams + versioned store
+    market/engine.py          seasonality, send/churn probabilities, simulate_days
+    market/api.py             /api/market-params
+    seed/customers.py         generate_customers
+    seed/pipeline.py          seed_database (history via engine)
+    seed/__main__.py          CLI
+    customers/features.py     customer_features view
+    customers/api.py          /api/customers, /api/transfers, /api/summary
+    segments/rules.py         Rule, ATTRIBUTES, compile_rules
+    segments/store.py         segment CRUD, overlap counts
+    segments/api.py           /api/segments
+    clustering/kproto.py      fit, elbow, projection, profiles
+    clustering/describe.py    propose_rules
+    clustering/api.py         /api/clustering
+    experiments/models.py     Experiment, Variant, PreRegistration, DecisionRule
+    experiments/validation.py validate_experiment
+    experiments/assignment.py assign_arms
+    experiments/power.py      n_per_arm, suggest_duration
+    experiments/runner.py     run_experiment (snapshot → assign → simulate)
+    experiments/analysis.py   per-customer metrics, winsorise, cuped, bootstrap, verdict
+    experiments/calibration.py  Monte Carlo engine validation vs ground truth (Task 16b)
+    experiments/readout.py    build_readout
+    experiments/store.py, api.py
+  tests/ (mirrors app/)
+frontend/
+  src/api/client.ts, src/api/types.ts
+  src/lib/tokens.ts, src/lib/format.ts   design tokens for charts, number formatters (Task 1b)
+  src/components/ui/ Button, Field, Select, Badge, Alert, Card, PageHeader, Tabs (Task 1b)
+  src/components/ DataTable, RuleEditor, PriceOverrideTable, VennOrUpset, MetricCI, VerdictBadge
+  src/pages/ Customers, CustomerDetail, Transfers, Pricing, SegmentsDashboard, SegmentEdit,
+             Clustering, Experiments, ExperimentEdit, ExperimentReadout, MarketModel, StyleGuide
+  e2e/hero.spec.ts
+```
+
+---
+
+# Slice 0: Environment setup
+
+### Task 0: Local tools and accounts
+
+The machine starts with only Claude Code, git (Apple Git), Node 26 / npm 11 and the system Python 3.9. There is no Homebrew, uv, Python 3.12, GitHub CLI, Docker, GitHub account or Render account. Task 0 sets up what the team workflow and slices 1–4 need, and lists what slice 5 needs later.
+
+Task 0 is the only task without a branch or PR: it creates the repo and pushes the first commit straight to `main`.
+
+**Files:**
+- Create: `.gitignore` (`.DS_Store`, `.venv`, `node_modules`, `dist`, `data/*.duckdb`, `.env`), `Docs/PROGRESS.md`.
+- Installs go to the user's home directory (`~/.local/bin`, uv's Python store) and, for `gh`, `/usr/local/bin`.
+
+**Who does what:**
+- **Agent:** installs uv and Python 3.12, checks versions, initialises the repo, and creates and pushes to the GitHub repo once `gh` is signed in.
+- **User:** sets the git identity, creates the GitHub account, installs and signs in to `gh`, and later installs Docker Desktop and creates the Render account. The agent never enters passwords, creates accounts or signs in on the user's behalf.
+
+Part A: needed now (before Task 1)
+
+- [x] **Step 1: Install uv** (Python package and version manager, no Homebrew needed):
+  `curl -LsSf https://astral.sh/uv/install.sh | sh`, then open a new shell or `source ~/.local/bin/env`.
+  Check: `uv --version` prints a version.
+- [x] **Step 2: Install Python 3.12 through uv:** `uv python install 3.12`.
+  Check: `uv run --python 3.12 python --version` prints `Python 3.12.x`. The system Python 3.9 stays untouched.
+- [x] **Step 3: Check Node:** `node --version` must be ≥ 20 (Node 26 is fine) and `npm --version` must work. No install needed.
+- [x] **Step 4: GitHub account (user).** Sign up at github.com (free plan). Note the private commit email under Settings → Emails (`…@users.noreply.github.com`) and turn on "Keep my email addresses private".
+- [x] **Step 5: Set the git identity (user).** Commits fail without it. The user runs, with their own values:
+  `git config --global user.name "<name>"` and `git config --global user.email "<noreply email from step 4>"`.
+  Check: `git config --global user.name` and `git config --global user.email` both print a value.
+- [x] **Step 6: GitHub CLI (user installs, user signs in).** Download the macOS installer (`.pkg`) from cli.github.com and run it; no Homebrew needed. Then the user runs `gh auth login` (GitHub.com → HTTPS → sign in with a web browser) and `gh auth setup-git`.
+  Check: `gh auth status` shows the account as logged in.
+- [x] **Step 7: Create the repo and push the first commit (agent).** In the repository root:
+  - `git init -b main`, write `.gitignore` (see Files);
+  - create `Docs/PROGRESS.md` with a first entry: tool versions, and which optional steps were skipped;
+  - `git add -A`, then `git commit -m "docs: PRD, decision log, context and implementation plan"`;
+  - `gh repo create pricing-prototype --private --source=. --remote=origin --push`.
+  Check: `gh repo view --json visibility,defaultBranchRef` shows `PRIVATE` and `main`; the Docs folder is visible on GitHub.
+- [x] **Step 8 (optional): DuckDB CLI** for querying the database by hand: `curl https://install.duckdb.org | sh`.
+  Check: `duckdb --version`. The app itself only needs the Python `duckdb` package, which Task 1 installs.
+- [x] **Step 9: Stop** and post the summary in chat. Task 1 is the first task that follows the branch-and-PR workflow.
+
+Part B: needed only for the public showcase (before Task 22)
+
+These are not needed to build or run the app locally. Do them when Task 22 starts.
+
+- [x] **Step 1: Docker Desktop (user).** Download from docker.com, install, start it once. Check: `docker --version` and `docker run hello-world`.
+- [ ] **Step 2: Render account (user).** Sign up at render.com (free tier, no card) and connect it to the GitHub account. Task 22 step 4 deploys from there.
+- [ ] **Step 3: Make the repo public (user decides, agent can run it on the user's word).** `gh repo edit --visibility public --accept-visibility-change-consequences`. Check the history first: nothing private in commits or `Docs/`.
+- [ ] **Step 4: Turn on branch protection for `main` (free once public).** On GitHub: Settings → Branches → add a rule for `main`: require a pull request before merging, and require the `backend` and `frontend` status checks (the CI job names) to pass.
+
+---
+
+# Slice 1: Data, pricing and base screens
+
+### Task 1: Repository scaffold
+
+**Files:**
+- Create: `Makefile`, `CLAUDE.md`, `.github/workflows/ci.yml`, `backend/pyproject.toml`, `backend/app/main.py`, `backend/app/db.py`, `backend/tests/test_health.py`, `frontend/` (Vite react-ts template, with Tailwind, react-router, react-query, Recharts, @upsetjs/react, Vitest)
+
+**Interfaces:**
+- Produces: `app.main.create_app(db_path: str | None = None) -> FastAPI`. `app.db.connect(path: str) -> duckdb.DuckDBPyConnection`. `app.db.SCHEMA_DDL: list[str]` (empty in this task; tables are added by later tasks). A `get_conn` FastAPI dependency reads `app.state.db_path`. Make targets: `make dev` (backend :8000 + frontend :5173), `make test`, `make seed`.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-01-scaffold` (see the team workflow at the top). The repo and `.gitignore` already exist from Task 0.
+- [x] **Step 2: Write the failing test** `backend/tests/test_health.py`
+
+```python
+def test_health(client):  # client fixture in tests/conftest.py builds create_app(tmp db)
+    r = client.get("/api/health")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}
+```
+
+- [x] **Step 3:** Run `cd backend && uv run pytest tests/test_health.py -v`. Expected: FAIL (module not found).
+- [x] **Step 4:** Implement `create_app` with the `/api/health` route and `conftest.py` (fixture `client` uses `tmp_path/"t.duckdb"`). Scaffold `frontend` with `npm create vite@latest frontend -- --template react-ts` and add the listed dependencies. Set the Vite proxy `/api → http://localhost:8000`.
+- [x] **Step 5:** Run `make test` (pytest plus `cd frontend && npx vitest run --passWithNoTests`). Expected: all pass.
+- [x] **Step 5a: CI workflow.** Write `.github/workflows/ci.yml`, a workflow named `CI` that runs on `pull_request` and on `push` to `main`, with two jobs:
+  - `backend`: `actions/checkout`, `astral-sh/setup-uv` (Python 3.12), then `cd backend && uv sync && uv run pytest -q`;
+  - `frontend`: `actions/checkout`, `actions/setup-node` (Node 24, npm cache), then `cd frontend && npm ci && npx vitest run --passWithNoTests && npm run build`.
+  Pin each action to a major version (e.g. `@v4`). This PR is the first one CI runs on; it must be green before the user merges.
+- [x] **Step 6:** Write `CLAUDE.md` with the commands, the Global Constraints above, the rule "spec = Docs/Pricing Prototype - Decision Log.md", and the "Team workflow: one branch and one pull request per task" rule from the top of this plan. Add this task's entry to `Docs/PROGRESS.md`. Commit with `chore: scaffold backend and frontend`.
+
+### Task 1b: Design system foundations
+
+A light design system so every screen is built from the same tokens, number formats and base components. The visual reference is the user's "Pricing Prototype – Design System" canvas (boards 1–6). Its source files are saved in `Docs/design-system/` (see the README there): read them for exact markup and spacing, but everything the code needs is written out below, and this spec wins where they differ.
+
+**Files:**
+- Modify: the Tailwind theme (`frontend/src/index.css` `@theme` block for Tailwind v4, or `frontend/tailwind.config.ts` `theme.extend` for v3, whichever Task 1 installed), `frontend/src/main.tsx` (font imports), `frontend/src/App.tsx` (temporarily renders the style guide), `CLAUDE.md`
+- Create: `frontend/src/lib/tokens.ts`, `frontend/src/lib/format.ts`, `frontend/src/components/ui/{Button,Field,Select,Badge,Alert,Card,PageHeader,Tabs,index}.tsx`, `frontend/src/pages/StyleGuide.tsx`
+- Test: `frontend/src/lib/format.test.ts`, `frontend/src/components/ui/ui.test.tsx`
+- Dependencies: `lucide-react` (icons), `@fontsource/inter`, `@fontsource/jetbrains-mono` (self-hosted fonts, no external requests)
+
+**Tokens** (Tailwind names; the same values exported from `tokens.ts` for Recharts and the SVG overlap charts, which need raw colours):
+
+| Token | Value | Use |
+|---|---|---|
+| `ink` / `ink-muted` / `ink-subtle` | `#0F172A` / `#334155` / `#64748B` | text, labels, hints (subtle only at ≥14 px) |
+| `line` / `canvas` / `surface` | `#E2E8F0` / `#F8FAFC` / `#FFFFFF` | borders, page background, cards |
+| `primary` / `primary-hover` / `primary-tint` | `#1D4ED8` / `#1E40AF` / `#EFF6FF` | clickable things only; selected rows |
+| `verdict-scale` fg/bg | `#166534` / `#DCFCE7` | Scale verdict, validation OK |
+| `verdict-hold` fg/bg | `#334155` / `#F1F5F9` | Hold verdict |
+| `verdict-stop` fg/bg | `#991B1B` / `#FEE2E2` | Stop verdict, blocking error (negative margin) |
+| `verdict-unclear` fg/bg | `#92400E` / `#FEF3C7` | Unclear verdict, warning (underpowered) |
+| `ARM_COLORS` | control `#64748B` (dashed), A `#1D4ED8`, B `#EA580C`, C `#0F766E` | experiment arms in charts; CI bands at 15% opacity |
+| `SEGMENT_COLORS` | `#1D4ED8`, `#EA580C`, `#0F766E`, `#7C3AED`, `#B45309` | Venn/UpSet segment totals, clusters; fills at 14% opacity |
+
+- Type: Inter for everything, `font-variant-numeric: tabular-nums` on all numbers; JetBrains Mono only for IDs, rules and code. Sizes (px, size/line-height): display 28/36 bold, h1 22/28, h2 17/24, body 14/20, small 12/16, label 12/16 semibold uppercase with 0.06em tracking.
+- Spacing: Tailwind steps 1, 2, 3, 4, 6, 8 and 12 only. 16 px inside cards, 24 px between cards, 32 px page padding, 40 px table rows.
+- Radius 6 px for controls, 10 px for cards, full for badges. One shadow (`shadow-sm`), on cards only. No gradients.
+
+**Interfaces:**
+- Produces:
+  - `tokens.ts`: `ARM_COLORS`, `SEGMENT_COLORS`, `VERDICT_STYLES: Record<Verdict, {fg, bg, label, icon}>`.
+  - `format.ts`, one function per number kind; the minus sign is U+2212:
+    - `bps(45)` → `"45 bps"`; `signedBps(15)` → `"+15 bps"`, `signedBps(-25)` → `"−25 bps"`
+    - `money(1.99)` → `"€1.99"`; `signedMoney(0.21)` → `"+€0.21"`
+    - `effect(0.21, 0.061)` → `"+€0.21 (+6.1%)"`
+    - `interval(0.05, 0.37)` → `"[+€0.05, +€0.37]"`; `interval(-0.41, 0.37)` → `"[−€0.41, +€0.37]"`
+    - `pct(0.314)` → `"31.4%"`; `pp(-0.005)` → `"−0.5 pp"`
+    - `count(50000)` → `"50,000"`
+    - `compactMoney(412000)` → `"€412k"`, `compactMoney(2_910_000)` → `"€2.91m"`; below €10,000 it falls back to `money`.
+  - `components/ui`:
+    - `Button({variant: 'primary'|'secondary'|'ghost'|'danger', size: 'md'|'sm'})`: 40 px (32 px in tables). One primary per screen; danger actions confirm first.
+    - `Field({label, hint?, error?, suffix?, ...inputProps})`: label above, unit as a suffix box (never inside the value), `hint` for the "+15 bps vs default 45" line, `error` sets `aria-invalid` and a red message linked with `aria-describedby`.
+    - `Select({label, options})`, same frame as `Field`.
+    - `Badge({tone: 'neutral'|'info'|'success'|'warning'|'danger', dashed?})`. `dashed` is the "Exploratory" tag.
+    - `Alert({tone: 'info'|'warning'|'danger', title, children})` with an icon; `role="alert"` for danger, `role="status"` otherwise.
+    - `Card({title?, actions?})`, `PageHeader({breadcrumb?, title, status?, actions?})`, `Tabs({tabs, value, onChange})` with `role="tab"` and `aria-selected`.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-01b-design-system`.
+- [x] **Step 2: Write failing tests:**
+  - `format.test.ts`: every example in the list above.
+  - `ui.test.tsx`: `Field` with `label="FX margin"` is found by `getByLabelText("FX margin")`; `Field` with `error` sets `aria-invalid="true"` and shows the message; a disabled `Button` can't be clicked; `Tabs` marks only the active tab `aria-selected="true"`; `Alert tone="danger"` has `role="alert"`.
+- [x] **Step 3:** Run `cd frontend && npx vitest run src/lib src/components/ui`. Expected: FAIL.
+- [x] **Step 4:** Implement the theme tokens, font imports, `tokens.ts`, `format.ts` and the components. Build `StyleGuide.tsx`, which shows every token and every component state, and render it from `App.tsx` for now (Task 8 moves it to the `/ui` route).
+- [x] **Step 5:** Run the tests and `npm run build`. Expected: PASS. Run `make dev` and compare `StyleGuide` with canvas boards 1–3 (`Docs/design-system/Main`, `Type` and `Components.dc.html`) by eye.
+- [x] **Step 6:** Add to `CLAUDE.md`: "UI: pages use only the theme tokens, `lib/format.ts` and `components/ui`. No raw hex colours or ad-hoc number formatting in pages. A new pattern is added to `components/ui` and the style guide first." Add this task's `PROGRESS.md` entry. Commit with `feat(ui): design system foundations`.
+
+### Task 2: Corridors, economics and price validation
+
+**Files:**
+- Create: `backend/app/pricing/corridors.py`, `economics.py`, `validation.py`. Test: `backend/tests/pricing/test_economics.py`, `test_validation.py`
+
+**Interfaces:**
+- Produces:
+  - `Corridor` (frozen dataclass): `id: str` (e.g. `"UK-PL"`), `send_country: str`, `receive_country: str`, `fee_eur: float`, `fx_margin_bps: int`, `cost_fixed_eur: float`, `cost_bps: int`, `volume_weight: float`, `competitiveness: float`.
+  - `CORRIDORS: tuple[Corridor, ...]`.
+  - `PriceCell` (Pydantic): `corridor_id, fee_eur, fx_margin_bps`.
+  - `gross_profit(amount, fee_eur, fx_margin_bps, cost_fixed_eur, cost_bps) -> float`, vectorised over numpy arrays.
+  - `total_cost_pct(amount, fee_eur, fx_margin_bps) -> float`, the customer's all-in cost as a fraction of amount.
+  - `ValidationIssue(corridor_id: str, field: str, message: str)`.
+  - `validate_prices(cells: list[PriceCell]) -> list[ValidationIssue]`.
+  - `REFERENCE_AMOUNTS = (50, 200, 1000, 5000)`.
+
+Corridor values (id: fee, fx bps, cost fixed, cost bps, volume weight, competitiveness):
+
+| id | fee | fx | c_fix | c_bps | weight | comp |
+|---|---|---|---|---|---|---|
+| UK-PL | 0.99 | 45 | 0.25 | 15 | 0.16 | 0.9 |
+| UK-RO | 0.99 | 60 | 0.30 | 20 | 0.10 | 0.7 |
+| UK-UA | 1.49 | 120 | 0.60 | 45 | 0.08 | 0.5 |
+| UK-IN | 1.99 | 70 | 0.50 | 25 | 0.12 | 0.8 |
+| UK-NG | 2.99 | 180 | 1.20 | 80 | 0.06 | 0.3 |
+| UK-TR | 1.99 | 110 | 0.60 | 40 | 0.05 | 0.4 |
+| DE-PL | 0.99 | 40 | 0.25 | 15 | 0.12 | 0.9 |
+| DE-RO | 0.99 | 55 | 0.30 | 20 | 0.08 | 0.7 |
+| DE-TR | 1.49 | 100 | 0.50 | 35 | 0.08 | 0.5 |
+| DE-UA | 1.49 | 110 | 0.60 | 45 | 0.05 | 0.5 |
+| PL-UA | 0.99 | 90 | 0.40 | 30 | 0.07 | 0.6 |
+| PL-TR | 1.99 | 120 | 0.60 | 45 | 0.03 | 0.4 |
+
+Validation rules:
+- `0 ≤ fee_eur ≤ 20`
+- `0 ≤ fx_margin_bps ≤ 500`
+- the corridor exists
+- GP ≥ 0 at every `REFERENCE_AMOUNTS` value; the message names that amount, e.g. `"negative margin at €50"`
+- no duplicate corridor
+
+- [x] **Step 1: Write failing tests**
+
+```python
+def test_gp_known_value():
+    assert gross_profit(1000, 0.99, 45, 0.25, 15) == pytest.approx(0.99 + 4.5 - 0.25 - 1.5)
+
+def test_total_cost_pct():
+    assert total_cost_pct(100, 1.0, 50) == pytest.approx(0.015)
+
+def test_corridor_weights_sum_to_one():
+    assert sum(c.volume_weight for c in CORRIDORS) == pytest.approx(1.0) and len(CORRIDORS) == 12
+
+def test_defaults_are_valid():
+    assert validate_prices([PriceCell(corridor_id=c.id, fee_eur=c.fee_eur, fx_margin_bps=c.fx_margin_bps) for c in CORRIDORS]) == []
+
+def test_negative_margin_named():  # Review Focus 4
+    issues = validate_prices([PriceCell(corridor_id="UK-NG", fee_eur=0, fx_margin_bps=10)])
+    assert any(i.corridor_id == "UK-NG" and "€50" in i.message for i in issues)
+
+def test_bounds_and_unknown_and_duplicate():
+    assert {i.field for i in validate_prices([PriceCell(corridor_id="UK-PL", fee_eur=-1, fx_margin_bps=45)])} == {"fee_eur"}
+    assert validate_prices([PriceCell(corridor_id="XX-YY", fee_eur=1, fx_margin_bps=50)])[0].field == "corridor_id"
+    cell = PriceCell(corridor_id="UK-PL", fee_eur=1, fx_margin_bps=50)
+    assert validate_prices([cell, cell])[0].message.startswith("duplicate")
+```
+
+- [x] **Step 2:** Run `uv run pytest tests/pricing -v`. Expected: FAIL.
+- [x] **Step 3:** Implement the three modules with the signatures above.
+- [x] **Step 4:** Run `uv run pytest tests/pricing -v`. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(pricing): corridors, unit economics, price validation`.
+
+### Task 3: Market params and behaviour engine
+
+**Files:**
+- Create: `backend/app/market/params.py`, `backend/app/market/engine.py`. Test: `backend/tests/market/test_engine.py`
+
+**Interfaces:**
+- Produces:
+  - `MarketParams` (Pydantic) with these defaults:
+    - `history_weight=0.8`
+    - `price_weight=1.0`
+    - `churn_weight=4.0`
+    - `baseline_churn_daily=0.0015`
+    - `loss_aversion=0.5`
+    - `noise_sd=0.25`
+    - `weekday_factors=(1.0,1.0,1.0,1.05,1.25,0.85,0.7)` (Mon to Sun)
+    - `payday_factor=1.3`
+    - `december_factor=1.25`
+  - `seasonality(dates: np.ndarray[datetime64[D]], p: MarketParams) -> np.ndarray[float]`
+  - `effective_change(rel_change: np.ndarray, p) -> np.ndarray`
+  - `simulate_days(pop: Population, start: date, days: int, rel_change: np.ndarray, p: MarketParams, rng: np.random.Generator) -> SimResult`
+
+`Population` (dataclass of aligned numpy arrays, one row per customer):
+- `customer_id: int`
+- `base_daily_rate: float`
+- `corridor_rate: float` (the corridor mean daily rate)
+- `amount_mu: float`
+- `amount_sigma: float`
+- `sensitivity: float`
+- `active_from: np.datetime64` (signup date)
+- `churned: bool` (initial state)
+
+`SimResult`:
+- `transfers: pd.DataFrame[customer_id, date, amount]`
+- `churn_date: np.ndarray` (NaT if not churned)
+
+Model (exact, documented in the docstring and on the Market model page):
+- `Δ' = rel_change` if `rel_change > 0`, else `loss_aversion × rel_change`.
+- `rate_i = history_weight × base_daily_rate_i + (1 − history_weight) × corridor_rate_i`.
+- `u_i ~ LogNormal(0, noise_sd)`: one random factor per customer per run.
+- `p_send(i, d) = min(1, rate_i × u_i × seasonality(d) × exp(−price_weight × s_i × Δ'_i))`.
+- `h(i) = baseline_churn_daily × exp(churn_weight × s_i × Δ'_i)`. Churn is absorbing: no sends on or after the churn day.
+- A customer does nothing before `active_from`.
+- `amount ~ LogNormal(amount_mu_i, amount_sigma_i)`, rounded to 2 dp and clipped to [10, 10_000].
+- Seasonality multiplies three factors:
+  - the weekday factor;
+  - `payday_factor` when the day-of-month ≥ 25 or = 1;
+  - `december_factor` in December.
+
+- [x] **Step 1: Write failing tests** (a population of 20k identical customers, `base_daily_rate=0.05, s=1`, seed 1)
+
+```python
+def test_no_change_matches_expected_rate():
+    r = simulate_days(pop, date(2026,12,1), 28, np.zeros(n), MarketParams(noise_sd=0), rng(1))
+    expected = n * 0.05 * seasonality(dates, p).sum()  # minus small churn
+    assert len(r.transfers) == pytest.approx(expected, rel=0.03)
+
+def test_increase_reduces_sends_and_raises_churn():
+    base, up = run(rel=0.0), run(rel=0.2)
+    assert len(up.transfers) < len(base.transfers)
+    assert np.isfinite(up.churn_date.astype(float)).sum() > np.isfinite(base.churn_date.astype(float)).sum()
+
+def test_cut_response_smaller_than_increase():  # loss aversion
+    gain = len(run(rel=-0.2).transfers) - len(run(rel=0).transfers)
+    loss = len(run(rel=0).transfers) - len(run(rel=0.2).transfers)
+    assert 0 < gain < loss
+
+def test_no_sends_after_churn_or_before_signup():
+    ...  # assert every transfer date >= active_from and < churn_date
+
+def test_deterministic():
+    assert run(seed=7).transfers.equals(run(seed=7).transfers)
+```
+
+- [x] **Step 2:** Run `uv run pytest tests/market -v`. Expected: FAIL.
+- [x] **Step 3:** Implement the engine vectorised over a customers × days matrix. Draw `u`, the churn uniforms, the send uniforms and the amounts from `rng` **before** applying `rel_change`. This gives common random numbers: the same seed with a different price gives the same random draws, which Task 15's counterfactual relies on. Apply the churn draw for a day before its send draw.
+- [x] **Step 4:** Run `uv run pytest tests/market -v`. Expected: PASS, in under 5 s.
+- [x] **Step 5:** Commit with `feat(market): behaviour engine and params`.
+
+### Task 4: Customer generator
+
+**Files:**
+- Create: `backend/app/seed/customers.py`. Test: `backend/tests/seed/test_customers.py`
+
+**Interfaces:**
+- Consumes: `CORRIDORS`.
+- Produces: `generate_customers(n: int, today: date, rng: np.random.Generator) -> pd.DataFrame`.
+
+Columns:
+- `customer_id` (1..n)
+- `full_name`, `email`, `address`, `gender` (`M` 54%, `F` 45%, `X` 1%)
+- `age` (int 18–75, triangular mode 32)
+- `nationality` (ISO2: 80% the receive country, otherwise the send country)
+- `monthly_income_eur` (lognormal; median UK 2600, DE 2800, PL 1500; sd_log 0.5)
+- `send_country`, `corridor_id`, `signup_date`
+- `base_daily_rate`, `amount_mu`, `amount_sigma`, `price_sensitivity`
+
+Generation rules:
+- `corridor_id` is sampled by `volume_weight`.
+- `signup_date` is uniform in `[today−730, today−7]`.
+- `base_daily_rate = Gamma(shape 2, mean 2.2/30)` (raised from 1.3/30 in Task 5 so the history has about 900k transfers).
+- `amount_mu = log(clip(0.12 × income × LogNormal(0, 0.4), 20, 5000))`, and `amount_sigma = 0.4`.
+- Faker uses a locale matching the send country (`en_GB`, `de_DE`, `pl_PL`) for name and address. The email is derived from the name plus `customer_id` @ `example.com`.
+- Latent sensitivity, with z-scores taken across the population:
+  `log s = −0.35·z(log income) − 0.25·z(amount_mu) + 0.6·(competitiveness − 0.6) − 0.2·z(base_daily_rate) + N(0, 0.35)`
+
+- [x] **Step 1: Write failing tests**
+
+```python
+def test_shape_and_ranges(df):  # df = generate_customers(5000, date(2026,11,30), rng(42))
+    assert len(df) == 5000 and df.customer_id.is_unique
+    assert df.age.between(18, 75).all() and set(df.gender) <= {"M", "F", "X"}
+    assert set(df.corridor_id) <= {c.id for c in CORRIDORS}
+    assert df.email.str.endswith("@example.com").all()
+
+def test_sensitivity_signs(df):
+    assert np.corrcoef(np.log(df.monthly_income_eur), np.log(df.price_sensitivity))[0,1] < -0.15
+    comp = df.corridor_id.map({c.id: c.competitiveness for c in CORRIDORS})
+    assert np.corrcoef(comp, np.log(df.price_sensitivity))[0,1] > 0.1
+
+def test_reproducible():
+    a, b = generate_customers(500, today, rng(42)), generate_customers(500, today, rng(42))
+    pd.testing.assert_frame_equal(a, b)
+```
+
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement. Seed Faker from the same rng (`Faker.seed(int(rng.integers(2**31)))`).
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(seed): customer generator with latent sensitivity`.
+
+### Task 5: Seed pipeline and database schema
+
+**Files:**
+- Create: `backend/app/seed/pipeline.py`, `backend/app/seed/__main__.py`
+- Modify: `backend/app/db.py` (schema)
+- Create: `backend/app/market/params.py` store functions. Test: `backend/tests/seed/test_pipeline.py`
+
+**Interfaces:**
+- Consumes: `generate_customers`, `simulate_days`, `Population`, `CORRIDORS`, `MarketParams`, `gross_profit`.
+- Produces: `seed_database(conn, n_customers=50_000, seed=42, today=date(2026,11,30), history_days=365) -> SeedStats(customers:int, transfers:int, seconds:float)`.
+
+Tables:
+- `customers`: all generator columns.
+- `transfers`:
+  - `transfer_id`, `customer_id`, `corridor_id`, `date`, `amount_eur`
+  - `recipient_address`
+  - `fee_eur`, `fx_margin_bps`, `revenue_eur`, `cost_eur`, `gp_eur`
+- `prices`: `corridor_id` PK, `fee_eur`, `fx_margin_bps`, plus the cost columns copied from `CORRIDORS`.
+- `market_params`: `version` PK, `params` JSON, `created_at`.
+- `meta`: `seed`, `today`, `history_days`, `n_customers`.
+- `segments` and `experiments`: created empty here; columns are defined in Tasks 10 and 12.
+
+`get_market_params(conn) -> tuple[int, MarketParams]` (latest version). `save_market_params(conn, p) -> int` (new version). Seeding writes version 1 = defaults.
+
+The history is `simulate_days` over `[today−history_days+1, today]` with `rel_change = 0`. Its `churn_date` sets `customers.churned_on`, which is a new column.
+
+The CLI is `uv run python -m app.seed --customers 50000 --seed 42 --db data/pricing.duckdb`. Re-running it drops and rebuilds all tables except `segments`, and deletes all `experiments` (Review Focus 5).
+
+- [x] **Step 1: Write failing tests** (n=800 into a tmp db)
+
+```python
+def test_counts_and_integrity(conn):
+    s = seed_database(conn, n_customers=800, seed=1)
+    assert s.customers == 800 and s.transfers > 800 * 0.5 * 12 * 0.5
+    assert conn.sql("select count(*) from transfers t join customers c using(customer_id) where t.date < c.signup_date").fetchone()[0] == 0
+    assert conn.sql("select count(*) from transfers t join customers c using(customer_id) where t.corridor_id <> c.corridor_id").fetchone()[0] == 0
+
+def test_fees_match_prices_and_gp_formula(conn):
+    row = conn.sql("select t.amount_eur,t.fee_eur,t.fx_margin_bps,p.cost_fixed_eur,p.cost_bps,t.gp_eur from transfers t join prices p using(corridor_id) limit 1").fetchone()
+    assert row[5] == pytest.approx(gross_profit(*row[:5]), abs=0.01)
+
+def test_reseed_keeps_segments_drops_experiments(conn):
+    seed_database(conn, 300, seed=1); conn.execute("insert into segments ..."); conn.execute("insert into experiments ...")
+    seed_database(conn, 300, seed=2)
+    assert count(conn, "segments") == 1 and count(conn, "experiments") == 0
+```
+
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement. Recipient address: Faker in the receive-country locale (`pl_PL`, `ro_RO`, `uk_UA`, `en_IN`, `en_US` for NG, `tr_TR`), one per customer and reused across transfers.
+- [x] **Step 4:** Run the tests. Expected: PASS. Then run `make seed` and expect about 900k transfers in under 90 s. Record the actual numbers in the commit message.
+- [x] **Step 5:** Commit with `feat(seed): seeded 12-month history via behaviour engine`.
+
+### Task 6: Customer features
+
+**Files:**
+- Create: `backend/app/customers/features.py`. Test: `backend/tests/customers/test_features.py`
+
+**Interfaces:**
+- Produces: `customer_features(conn, as_of: date | None = None) -> pd.DataFrame` (default `as_of` = `meta.today`).
+  - Customer columns: `customer_id`, `full_name`, `gender`, `age`, `nationality`, `monthly_income_eur`, `send_country`, `corridor_id`.
+  - Derived columns:
+    - `tenure_days`
+    - `transfers_12m`
+    - `avg_amount_eur` (0 if none)
+    - `freq_per_month` (= transfers in the last 365 days ÷ min(12, tenure months))
+    - `days_since_last` (`NULL` → 9999 if never)
+    - `gp_90d_eur`
+    - `is_new` (tenure < 90)
+    - `is_active` (days_since_last ≤ 60)
+  - It never includes `price_sensitivity`, `base_daily_rate` or `amount_*`.
+  - `FEATURE_SQL: str` is the same query, for the rules engine.
+
+- [x] **Step 1: Write failing tests:** for a hand-inserted customer with 3 transfers on known dates and amounts, assert the exact `avg_amount_eur`, `days_since_last`, `freq_per_month` and `gp_90d_eur`. A customer with no transfers gives `days_since_last == 9999` and `avg_amount_eur == 0`. `"price_sensitivity" not in df.columns`.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement as one DuckDB SQL query (`FEATURE_SQL`, parameter `$as_of`).
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(customers): derived behaviour features`.
+
+### Task 7: Base APIs (customers, transfers, prices, summary)
+
+**Files:**
+- Create: `backend/app/customers/api.py`, `backend/app/pricing/api.py`. Test: `backend/tests/api/test_base_api.py`
+
+**Interfaces:**
+- Produces:
+  - `GET /api/customers?page=1&page_size=50&q=&corridor_id=&sort=` → `{items: CustomerRow[], total}`. A row is the feature columns plus `email`.
+  - `GET /api/customers/{id}` → `{customer, transfers: TransferRow[] (latest 200)}`.
+  - `GET /api/transfers?page&page_size&corridor_id&customer_id&date_from&date_to` → `{items, total}`.
+  - `GET /api/prices` → `PriceRow[]` (cell plus cost columns plus `gp_at_reference: {50,200,1000,5000}`).
+  - `PUT /api/prices` (body `PriceCell[]`) → 200 `PriceRow[]`, or 422 `{issues: ValidationIssue[]}`.
+  - `GET /api/summary` → `{customers, active_customers, transfers_12m, volume_12m_eur, gp_12m_eur, by_corridor: [{corridor_id, customers, volume_12m_eur, gp_12m_eur}]}`.
+  - `page_size` is capped at 200.
+
+- [x] **Step 1: Write failing tests:** pagination total and length; `q` filters by name or email (case-insensitive); unknown customer → 404; `PUT` with the defaults → 200; `PUT` with `UK-NG fee 0, fx 10` → 422 and an issue with `corridor_id == "UK-NG"` (Review Focus 4); summary totals equal SQL sums.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement. `q` and filters use bound parameters only.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(api): customers, transfers, prices, summary`.
+
+### Task 8: Frontend shell and base screens
+
+**Files:**
+- Create: `frontend/src/api/client.ts`, `frontend/src/api/types.ts`, `frontend/src/components/DataTable.tsx`
+- Create: `frontend/src/pages/{Customers,CustomerDetail,Transfers,Pricing}.tsx`
+- Create: `frontend/src/App.tsx` (nav: Customers, Transfers, Pricing, Segments, Clustering, Experiments, Market model)
+- Test: `frontend/src/pages/Pricing.test.tsx`
+
+**Interfaces:**
+- Consumes: the Task 7 endpoints.
+- Produces:
+  - `api.get<T>(path, params?)`, `api.put<T>(path, body)` and `api.post<T>(path, body)`. They throw `ApiError{status, body}`.
+  - `DataTable<T>({columns, rows, total, page, onPage, onSort})`. It follows the Task 1b design system: sticky `canvas` header, 40 px rows, numbers right-aligned with tabular figures, changed cells tinted `primary-tint`, wide tables scroll in their own box.
+  - The types in `types.ts` mirror the Pydantic models, with the same field names in snake_case.
+- App shell: a left nav (collapses above the content on narrow screens) with the active item in `primary-tint`, and a `PageHeader` on every page, as in canvas board 4. Add the `/ui` route for `StyleGuide`. All numbers go through `lib/format.ts`.
+
+Pricing page:
+- An editable table of fee and FX bps per corridor, with read-only cost and GP@€50/€200/€1000/€5000.
+- The Save button calls `PUT /api/prices`.
+- A 422 response puts each issue's message inline in the matching corridor row.
+
+- [x] **Step 1: Write failing test:** mock `api.put` to reject with a 422 for `UK-NG`; after clicking Save, the UK-NG row shows "negative margin at €50", and the other rows show no error.
+- [x] **Step 2:** Run `cd frontend && npx vitest run src/pages/Pricing.test.tsx`. Expected: FAIL.
+- [x] **Step 3:** Implement the pages with react-query. Customers and Transfers have server-side pagination, a search box and a corridor filter. Customer detail shows the attributes plus a transfer list and a monthly volume bar chart.
+- [x] **Step 4:** Run the test. Expected: PASS. Then run `make dev` and check all four pages by hand against the seeded DB.
+- [x] **Step 5:** Commit with `feat(ui): base screens`.
+
+---
+
+# Slice 2: Rule segments and dashboard
+
+### Task 9: Segment rules engine
+
+**Files:**
+- Create: `backend/app/segments/rules.py`. Test: `backend/tests/segments/test_rules.py`
+
+**Interfaces:**
+- Consumes: `FEATURE_SQL`.
+- Produces:
+  - `Rule` (Pydantic): `attribute: str`, `op: Literal["eq","ne","lt","lte","gt","gte","between","in"]`, `value: str | float | list`.
+  - `ATTRIBUTES: dict[str, AttrSpec(type: Literal["number","category"], label: str)]`. The keys are every feature column except `customer_id` and `full_name`.
+  - `compile_rules(rules: list[Rule]) -> tuple[str, list]`: a SQL `WHERE` fragment plus bound parameters.
+  - `member_ids(conn, rules) -> np.ndarray[int]`.
+  - `count_members(conn, rules) -> int`.
+  - `RuleError(ValueError)`.
+
+Checks:
+- An unknown attribute raises `RuleError`.
+- `lt`/`lte`/`gt`/`gte`/`between` on a category attribute raises `RuleError`.
+- `between` needs `[min, max]` with min ≤ max.
+- `in` needs a non-empty list.
+- An empty rule list means all customers.
+
+- [x] **Step 1: Write failing tests:**
+  - one test per operator on a 6-customer fixture, with exact expected id sets;
+  - `RuleError` for each check above;
+  - an injection attempt `value="x'; drop table customers;--"` with `eq` on `gender` returns 0 members and the table still exists.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement. Attribute names come only from `ATTRIBUTES` keys; values are always bound parameters.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(segments): rule compiler`.
+
+### Task 10: Segment store, overlap and API
+
+**Files:**
+- Create: `backend/app/segments/store.py`, `backend/app/segments/api.py`
+- Modify: `backend/app/db.py` (`segments` table: `segment_id` PK, `name` unique, `rules` JSON, `source` (`rules` | `cluster`), `source_meta` JSON, `created_at`, `updated_at`)
+- Test: `backend/tests/segments/test_segments_api.py`
+
+**Interfaces:**
+- Produces:
+  - `GET /api/segments` → `[{segment_id, name, rules, source, source_meta, member_count}]`.
+  - `POST /api/segments` → 201.
+  - `GET` / `PUT` / `DELETE /api/segments/{id}`. A DELETE of a segment used by a non-draft experiment → 409.
+  - `POST /api/segments/preview {rules}` → `{member_count}`.
+  - `POST /api/segments/overlap {segment_ids: int[2..8]}` → `{sets: [{segment_id, name, size}], intersections: [{segment_ids: int[], size}]}`. Intersections are exclusive, one per non-empty combination.
+  - `RuleError` → 422 `{detail}`. A duplicate name → 409.
+
+- [x] **Step 1: Write failing tests:** the CRUD round trip; a preview count equal to `count_members`; for two segments A⊂B, overlap returns an exclusive `{A,B}` with size |A| and `{B}` with size |B|−|A|; delete conflict → 409; an invalid rule → 422.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement. Overlap uses a membership bitmask per customer, then group-by.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(segments): CRUD, preview, overlap API`.
+
+### Task 11: Segments dashboard and editor UI
+
+**Files:**
+- Create: `frontend/src/components/RuleEditor.tsx`, `frontend/src/components/VennOrUpset.tsx`
+- Create: `frontend/src/pages/SegmentsDashboard.tsx`, `frontend/src/pages/SegmentEdit.tsx`
+- Test: `frontend/src/components/RuleEditor.test.tsx`
+
+**Interfaces:**
+- Consumes: `/api/summary`, `/api/segments*`, and `ATTRIBUTES` via a new `GET /api/segments/attributes` (add it to the Task 10 router, returning `ATTRIBUTES`).
+- Produces:
+  - `RuleEditor({value: Rule[], onChange, attributes})`. Operators are filtered by attribute type. `between` shows two inputs and `in` a multi-select.
+  - `VennOrUpset({overlap})`: an equal-circle Venn for 2–3 sets and an UpSet chart for 4–8, both drawn in-house (SVG and HTML; `@upsetjs/react` was dropped in Task 11 because it is AGPL-3.0 or commercially licensed).
+    - segment colours from `SEGMENT_COLORS` in slot order (fill 14%, full-strength outline), Inter font, selection colour `primary`;
+    - Venn: equal circles captioned "Not to scale"; empty regions show a grey "0";
+    - UpSet: distinct (exact) combinations, empty ones hidden but counted ("11 of 15"), at most 20 columns, sorted by size with a "By number of segments" toggle; columns in `ink`, the selected one in `primary`; segment totals as coloured bars on the left;
+    - under either chart: "In any segment" and "In none" counts out of the customer base;
+    - clicking a region or column shows its count, share of base and plain-language rule ("UK senders AND NOT Lapsing 60d+"). The canvas's "Save as segment" and "Use in experiment" buttons are out of scope: flat AND rules can't express "not in segment X" (decision 17).
+
+Dashboard:
+- Summary cards from `/api/summary` and a by-corridor table.
+- The segment list with member counts, source badge and edit/delete.
+- Checkboxes that select 2–8 segments, feeding `VennOrUpset`.
+
+Editor:
+- Name, plus a `RuleEditor`.
+- A live member count from `preview`, debounced 300 ms.
+- Save.
+
+- [x] **Step 1: Write failing tests:** choosing a category attribute hides `lt`/`gt`/`between`; choosing `between` renders two inputs and emits `value: [min, max]`.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS. Manual check: create "UK high value" (`send_country eq UK`, `avg_amount_eur gt 500`) and see the live count and a Venn with "All UK".
+- [x] **Step 5:** Commit with `feat(ui): segments dashboard and editor`.
+
+---
+
+# Slice 3: Experiment loop (hero)
+
+### Task 12: Experiment model, store and validation
+
+**Files:**
+- Create: `backend/app/experiments/models.py`, `backend/app/experiments/validation.py`, `backend/app/experiments/store.py`
+- Modify: `backend/app/db.py` (`experiments` table: `experiment_id` PK, `name`, `status` (`draft` | `completed`), `spec` JSON, `market_params_version`, `market_params` JSON, `readout` JSON, `created_at`, `run_at`)
+- Test: `backend/tests/experiments/test_validation.py`
+
+**Interfaces:**
+- Consumes: `validate_prices`, `PriceCell`, `member_ids`, segment store.
+- Produces:
+  - `PriceOverride(corridor_id: str | None, fee_eur: float | None = None, fx_margin_bps: int | None = None, fee_delta_eur: float | None = None, fx_delta_bps: int | None = None)`.
+    - `corridor_id=None` means bulk: it applies to every targeted corridor.
+    - The absolute and delta forms are mutually exclusive per field.
+  - `Variant(name: str, share: float, overrides: list[PriceOverride])`. The control is implicit and has no overrides.
+  - `DecisionRule`:
+    - `mde_rel: float`: relative lift in GP per eligible customer, e.g. 0.03.
+    - `max_churn_increase_pp: float = 0.5`
+    - `max_send_rate_drop_rel: float = 0.05`
+  - `PreRegistration(hypothesis: str (min 20 chars), primary_metric: Literal["gp_per_customer"], guardrails: list[Literal["send_rate","churn"]], decision_rule: DecisionRule)`.
+  - `ExperimentSpec`:
+    - `name`, `segment_ids: list[int] (≥1)`
+    - `eligible_share: float (0,1]`: the part of the segment union in the test
+    - `control_share: float`, `variants: list[Variant] (1..3)`
+    - `duration_days: int`, `seed: int = 42`, `prereg: PreRegistration`
+  - `resolve_prices(spec_variant, base: list[PriceCell], corridors: set[str]) -> list[PriceCell]`.
+  - `validate_experiment(conn, spec) -> list[ValidationIssue]`. Issues for:
+    - shares not summing to 1 (±1e-6)
+    - `duration_days` not in {7, 14, …, 84}
+    - a missing pre-reg field
+    - any variant price issue (prefixed with the variant name)
+    - fewer than 100 eligible customers per arm (Review Focus 1)
+    - a variant identical to control: a **warning**, not a blocker
+  - `ValidationIssue` gains `severity: Literal["error","warning"] = "error"`.
+
+- [x] **Step 1: Write failing tests:** one per issue above; `resolve_prices` with a bulk `fx_delta_bps=+10` on targeted corridors {UK-PL, DE-PL} changes only those two; a valid spec returns `[]`.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(experiments): spec model and validation`.
+
+### Task 13: Stratified assignment
+
+**Files:**
+- Create: `backend/app/experiments/assignment.py`. Test: `backend/tests/experiments/test_assignment.py`
+
+**Interfaces:**
+- Produces: `assign_arms(customers: pd.DataFrame[customer_id, corridor_id, is_new], arm_shares: dict[str, float], eligible_share: float, seed: int) -> pd.DataFrame[customer_id, arm]`. The arms are `"control"` plus the variant names.
+
+Algorithm:
+1. Sort by `customer_id`.
+2. Sample `eligible_share` of the rows with `rng(seed)`.
+3. Within each stratum (`corridor_id`, `is_new`), shuffle, then cut by cumulative shares (largest-remainder rounding).
+
+The input is already the de-duplicated union (decision 12).
+
+- [x] **Step 1: Write failing tests:**
+  - on 10k rows, every stratum's arm proportions are within ±1 customer of target;
+  - the same seed gives an identical frame, and a different seed gives a different one;
+  - `eligible_share=0.5` → 5000 rows;
+  - every customer appears exactly once.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(experiments): stratified assignment`.
+
+### Task 14: Power calculator
+
+**Files:**
+- Create: `backend/app/experiments/power.py`. Test: `backend/tests/experiments/test_power.py`
+
+**Interfaces:**
+- Produces:
+  - `n_per_arm(sd: float, mde_abs: float, alpha=0.05, power=0.8) -> int`. Formula: `ceil(2·(z₁₋α/₂ + z_power)²·sd²/mde_abs²)`.
+  - `suggest_duration(conn, customer_ids: np.ndarray, arms: int, mde_rel: float, control_share: float) -> PowerSuggestion(duration_days: int | None, required_per_arm: int, available_per_arm: int, baseline_gp_per_customer: float, sd: float, underpowered: bool)`.
+    - For D in 7…84 (step 7), compute the mean and sd of per-customer GP over the last D days of history. Take `mde_abs = mde_rel × mean`, and return the first D where `available_per_arm = floor(n × min share) ≥ n_per_arm`.
+    - If none qualifies, return `duration_days=None` and `underpowered=True`, with numbers for D=84.
+  - `GET /api/experiments/power` uses it (wired in Task 17).
+
+- [x] **Step 1: Write failing tests:** `n_per_arm(1.0, 0.1) == 1570`; `n_per_arm(2.0, 0.1) == 6280`; `suggest_duration` on a synthetic DB returns a multiple of 7, or None with `underpowered` true when only 50 customers are given.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement with `scipy.stats.norm.ppf`.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(experiments): power and duration suggestion`.
+
+### Task 15: Experiment runner (simulation)
+
+**Files:**
+- Create: `backend/app/experiments/runner.py`. Test: `backend/tests/experiments/test_runner.py`
+
+**Interfaces:**
+- Consumes: `member_ids`, `customer_features`, `assign_arms`, `resolve_prices`, `simulate_days`, `Population`, `get_market_params`, `total_cost_pct`, `gross_profit`.
+- Produces: `run_experiment(conn, spec: ExperimentSpec) -> RunData`, where `RunData` has:
+  - `assignment: DataFrame[customer_id, arm, corridor_id, is_new]`
+  - `sim: DataFrame[customer_id, arm, date, amount, fee_eur, fx_margin_bps, gp_eur]`
+  - `counterfactual: DataFrame` (same shape)
+  - `churn: DataFrame[customer_id, churn_date]`
+  - `pre: DataFrame[customer_id, date, amount, gp_eur]`: history over the D days before today, for CUPED and before/after
+  - `sensitivity: Series`
+  - `params: MarketParams`, `params_version: int`, `segment_member_total: int`
+
+Steps inside:
+1. Snapshot the de-duplicated union of segment members (decision 15).
+2. Assign arms.
+3. Build the `Population` from today's state. Customers already churned keep `churned=True`.
+4. `rel_change_i = total_cost_pct(median_amount_i, new) / total_cost_pct(median_amount_i, default) − 1`, where `median_amount_i = exp(amount_mu_i)`.
+5. Run `simulate_days` from `today+1` for D days with `rng(spec.seed)`.
+6. Compute the counterfactual: the same rng seed and population, with `rel_change=0`. It is the ground-truth "same customers at old price".
+
+- [x] **Step 1: Write failing tests** (seed a 3000-customer DB; spec has variant `+30 bps` on all corridors, 28 days):
+  - control-arm sim equals counterfactual for control customers (same seed, rel_change 0);
+  - mean transfers per customer in the variant < counterfactual for the same customers;
+  - two runs with the same spec give equal `sim`;
+  - all `sim.date` are in `(today, today+D]`;
+  - fees in `sim` equal the arm's resolved price.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS. Time a 50k-customer, 84-day run and expect under 10 s.
+- [x] **Step 5:** Commit with `feat(experiments): simulation runner with counterfactual`.
+
+### Task 16: Analysis and verdict
+
+**Files:**
+- Create: `backend/app/experiments/analysis.py`, `backend/app/experiments/readout.py`. Test: `backend/tests/experiments/test_analysis.py`, `test_readout.py`
+
+**Interfaces:**
+- Consumes: `RunData`, `DecisionRule`.
+- Produces:
+  - `per_customer_metrics(assignment, sim, churn, pre, days) -> DataFrame[customer_id, arm, gp, transfers, volume, revenue, sent_any, churned, gp_pre, transfers_pre, volume_pre, revenue_pre, sent_any_pre]`. Missing activity → 0 (Review Focus 3).
+  - `winsorize(x, upper_q=0.995) -> np.ndarray`.
+  - `cuped(y, x) -> np.ndarray`. θ = cov/var pooled across arms, with θ=0 when var(x)=0 (Review Focus 2).
+  - `bootstrap_diff(y_t, y_c, n_boot=2000, seed) -> Estimate(diff, rel, ci_low, ci_high, rel_ci_low, rel_ci_high)`. Constant inputs return a zero-width CI.
+  - `verdict(gp: Estimate, churn: Estimate, send: Estimate, rule: DecisionRule, baseline_gp: float) -> Literal["scale","hold","stop","unclear"]`, evaluated in this order:
+    1. **stop:** the GP CI lies wholly below 0, OR a guardrail breach (churn diff point estimate > `max_churn_increase_pp/100` with CI excluding 0, or send-rate relative drop > `max_send_rate_drop_rel` with CI excluding 0).
+    2. **scale:** the GP CI lies wholly above 0 AND rel ≥ mde_rel, with no breach.
+    3. **hold:** the GP CI lies within `±mde_rel × baseline_gp` (a negligible effect).
+    4. **unclear:** anything else.
+  - `build_readout(run: RunData, spec) -> Readout` (Pydantic, stored as JSON). It has:
+    - per variant: `metrics: {gp_per_customer, send_rate, churn_rate, volume_per_customer, revenue_per_customer}` → `Estimate` (GP is CUPED, not winsorised, per build decision D69; the others are winsorised only), `verdict`, and `annualised_gp_impact_eur = gp.diff/D × 365 × segment_member_total × eligible_share`;
+    - `daily: [{date, arm, transfers, volume, gp}]`;
+    - `by_corridor: [{corridor_id, arm, gp_per_customer: Estimate}]`, flagged `exploratory: true`;
+    - `by_segment` (exploratory, when there is more than one segment);
+    - `before_after: [{arm, pre: {gp_per_customer, send_rate}, post: {…}}]` (secondary);
+    - `ground_truth: {mean_sensitivity_by_arm, true_gp_effect_per_customer (variant sim − counterfactual, same customers), estimate_vs_truth}`;
+    - `n_by_arm`, `params_version`, `power` (the Task 14 suggestion at run time).
+
+- [x] **Step 1: Write failing tests:**
+  - `cuped` on synthetic data with corr(x,y)=0.7 cuts variance by ≥40% and leaves the mean diff unchanged within 1e-9;
+  - `cuped` with constant x returns y;
+  - `bootstrap_diff` with a known +1.0 shift on n=5000 has a CI containing 1.0 and excluding 0;
+  - constant arrays give `ci_low == ci_high == 0`;
+  - a verdict table test with 6 cases (stop by GP, stop by churn breach, scale, hold, unclear wide CI, unclear CI spanning MDE);
+  - in a readout from a 3000-customer run, `n_by_arm` sums to the assignment rows and every `by_corridor` item has `exploratory` true.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement. The bootstrap is vectorised: resample indices with `rng.integers` in chunks of 200.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(experiments): CUPED, bootstrap, verdict, readout`.
+
+### Task 16b: Engine validation against ground truth
+
+Unit tests check single runs. This task checks that the engine's verdicts are trustworthy **across many runs**. The simulator knows the true effect (the counterfactual from Task 15), so the analysis can be scored against it. It answers three questions: does it invent wins when nothing changed, do its 95% intervals contain the truth about 95% of the time, and does it detect real effects as often as the power calculator promises?
+
+**Files:**
+- Create: `backend/app/experiments/calibration.py` (Monte Carlo runner + CLI: `python -m app.experiments.calibration`)
+- Modify: `backend/app/experiments/power.py` (add `power_at`), `backend/pyproject.toml` (a `slow` pytest marker, excluded by default with `addopts = "-m 'not slow'"`), `Makefile` (`make validate`)
+- Create (output): `Docs/engine-validation.md`, `Docs/engine-validation.json`
+- Test: `backend/tests/experiments/test_calibration.py`
+
+**Interfaces:**
+- Consumes: `seed_database`, the segment store, `run_experiment`, `per_customer_metrics`, `winsorize`, `cuped`, `bootstrap_diff`, `verdict`, `n_per_arm`.
+- Produces:
+  - `power_at(n_per_arm: int, sd: float, effect_abs: float, alpha=0.05) -> float`: the analytic two-sided power, the inverse of `n_per_arm`.
+  - `run_scenario(conn, scenario: Scenario, runs: int, first_seed: int = 1000, n_boot: int = 1000) -> ScenarioResult`. Each run is the same spec with `spec.seed = first_seed + i`, so assignment and simulation noise both vary while the customer base stays fixed.
+  - `Scenario(name, variant: Variant, duration_days: int, mde_rel: float)`.
+  - `ScenarioResult` with one row per run (`seed, estimate, ci_low, ci_high, true_effect, verdict, ci_width_cuped, ci_width_raw`) and a summary:
+    - `false_positive_rate`: share of runs whose GP CI excludes 0 (A/A only);
+    - `coverage`: share of runs where `ci_low ≤ true_effect ≤ ci_high`, with `true_effect` = that run's variant sim − counterfactual GP per customer (Task 16 ground truth);
+    - `detection_rate` vs `predicted_power`: the share of runs whose CI excludes 0 in the true direction, vs `power_at` with the run's n, the control arm's sd and the mean true effect;
+    - `bias`: mean(estimate − true_effect), and `bias_in_se`: bias divided by the standard error of that mean;
+    - `cuped_width_reduction`: 1 − median(ci_width_cuped / ci_width_raw);
+    - `verdict_mix`: counts of scale/hold/stop/unclear.
+  - `write_report(results, path_md, path_json)`: a one-page Markdown table plus the raw JSON, stamped with git SHA, seeds, customer count and market-params version.
+
+**Scenarios** (on a 5,000-customer DB seeded with `seed=42`, one segment matching every customer, `eligible_share=1`, 50/50 split, 28 days):
+
+| Scenario | Variant | Runs | Pass band (200 runs; Monte Carlo error ≈ ±1.5 pp) |
+|---|---|---|---|
+| A/A | no overrides (identical to control) | 200 | false positives 2–9%; "scale" in no more than 5% of runs |
+| Increase | bulk `fx_delta_bps=+15` | 200 | coverage 91–98.5%; `abs(bias_in_se) < 3`; detection rate within ±10 pp of predicted power, or above it, since CUPED should beat the plain-sd prediction; CUPED CI width at least 15% narrower |
+| Cut | bulk `fx_delta_bps=−15` | 100 | coverage 91–98.5%; abs(mean true effect on transfers) smaller than in Increase (loss aversion, decision 8) |
+
+A scenario outside its band is a finding, not a test failure to hide. Investigate it (`superpowers:systematic-debugging`), fix the engine if it's a bug, and if the cause is a deliberate model choice, record it in the report's "Known deviations" section.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-16b-engine-validation`.
+- [x] **Step 2: Write failing tests** (fast; they run in CI):
+  - `power_at(1570, 1.0, 0.1)` is within 0.005 of 0.80, and `power_at(n_per_arm(2.0, 0.15), 2.0, 0.15) ≥ 0.80`;
+  - `run_scenario` with 5 runs on a 1,500-customer DB returns 5 rows, all fields finite, different seeds give different estimates, and the same `first_seed` gives identical results;
+  - for A/A, `true_effect` is exactly 0 in every row (control and variant share the counterfactual);
+  - `write_report` produces Markdown containing a row per scenario and JSON that round-trips.
+- [x] **Step 3:** Run `cd backend && uv run pytest tests/experiments/test_calibration.py -v`. Expected: FAIL.
+- [x] **Step 4:** Implement. Add one test marked `@pytest.mark.slow` that runs the full scenarios and asserts the pass bands; `make validate` runs it with `-m slow` and then writes the report. Budget: under 10 minutes on a laptop. If slower, cut `n_boot` to 500 before cutting runs.
+- [x] **Step 5:** Run `make test` (fast tests, the slow one is skipped) and then `make validate`. Expected: both PASS, or bands missed with an explanation in "Known deviations". Commit the generated `Docs/engine-validation.md` and `.json`.
+- [x] **Step 6:** Add the task's `PROGRESS.md` entry with the headline numbers (false positives, coverage, detection vs predicted power, CUPED width reduction). Commit with `test(experiments): Monte Carlo engine validation`.
+
+### Task 17: Experiments API
+
+**Files:**
+- Create: `backend/app/experiments/api.py`. Test: `backend/tests/experiments/test_experiments_api.py`
+
+**Interfaces:**
+- Produces:
+  - `GET /api/experiments` → `[{experiment_id, name, status, segment_names, variants, duration_days, verdicts?, created_at, run_at}]`.
+  - `POST /api/experiments` (spec) → 201, draft. `GET`/`PUT`/`DELETE /api/experiments/{id}`. PUT is allowed only on drafts (409 otherwise).
+  - `POST /api/experiments/validate` (spec) → `{issues}`.
+  - `POST /api/experiments/power {segment_ids, eligible_share, control_share, variants_count, mde_rel}` → `PowerSuggestion`.
+  - `POST /api/experiments/{id}/run`: validates (422 on errors), runs, stores the readout and a copy of the market params, and sets `status=completed`. Returns `Readout`.
+  - `GET /api/experiments/{id}/readout` → the stored `Readout`. It is never recomputed (Review Focus 5).
+
+- [x] **Step 1: Write failing tests:**
+  - create → run → readout round trip;
+  - running an invalid spec → 422;
+  - PUT on a completed experiment → 409;
+  - after `save_market_params` with `price_weight=3`, `GET readout` is byte-identical to before and still reports the old `params_version` (Review Focus 5).
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(api): experiments`.
+
+### Task 18: Experiments UI (list, setup, readout)
+
+**Files:**
+- Create: `frontend/src/components/PriceOverrideTable.tsx`, `frontend/src/components/MetricCI.tsx`, `frontend/src/components/VerdictBadge.tsx`
+- Create: `frontend/src/pages/Experiments.tsx`, `frontend/src/pages/ExperimentEdit.tsx`, `frontend/src/pages/ExperimentReadout.tsx`
+- Test: `frontend/src/components/MetricCI.test.tsx`, `frontend/src/pages/ExperimentEdit.test.tsx`
+
+**Interfaces:**
+- Consumes: `/api/experiments*`, `/api/segments`, `/api/prices`.
+- Produces:
+  - `MetricCI({label, estimate, unit, higherIsBetter})`: a point estimate, a CI bar with a zero line, and the relative %, formatted with `effect` and `interval`. The effect is coloured by its interval, not its point: `verdict-scale` green only when the whole CI is on the good side of 0, `verdict-stop` red when it is wholly on the bad side, `ink` when it spans 0.
+  - `VerdictBadge({verdict})`: a `Badge` from `VERDICT_STYLES`, always icon + word + colour (scale=green check, hold=grey pause, stop=red cross, unclear=amber question mark).
+  - Charts use `ARM_COLORS`: control grey and dashed, variants solid, CI bands at 15% opacity. Exploratory sections carry the dashed "Exploratory" `Badge`.
+  - `PriceOverrideTable({base, targetedCorridors, value, onChange})`: default vs variant per corridor with the Δ in bps and €, plus a bulk row.
+
+Setup form sections, in order:
+1. Name and segments (multi-select, showing the union count).
+2. Eligible share and split (control + variants).
+3. Variant prices (`PriceOverrideTable` per variant).
+4. Pre-registration: hypothesis, guardrails and the decision-rule fields.
+5. Duration: the power suggestion, with an override; picking below the suggestion shows an "Underpowered" warning.
+6. Validate and Run buttons. Issues are listed inline; warnings don't block Run.
+
+Readout page:
+- A verdict header per variant.
+- `MetricCI` rows.
+- Annualised GP impact.
+- Recharts daily lines per arm (transfers, GP).
+- A by-corridor table labelled "Exploratory".
+- A before/after panel labelled "Secondary: not a controlled comparison".
+- A "Reveal ground truth" toggle showing sensitivity by arm and the true vs estimated effect.
+- The pre-registration shown read-only at the top.
+
+- [x] **Step 1: Write failing tests:**
+  - `MetricCI` with a CI spanning zero renders the text "includes 0";
+  - in `ExperimentEdit`, choosing a duration below the mocked power suggestion shows "Underpowered";
+  - Run stays disabled while validate returns an error issue.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS. Manual hero check on the 50k seed: segment "UK all", variant "+15 bps", 28 days → the readout renders in under 15 s end to end.
+- [x] **Step 5:** Commit with `feat(ui): experiment setup and readout`. **Milestone: demoable.**
+
+---
+
+# Slice 4: k-prototypes clustering
+
+### Task 19: Clustering engine
+
+**Files:**
+- Create: `backend/app/clustering/kproto.py`, `backend/app/clustering/describe.py`. Test: `backend/tests/clustering/test_kproto.py`, `test_describe.py`
+
+**Interfaces:**
+- Consumes: `customer_features`, `Rule`, `ATTRIBUTES`.
+- Produces:
+  - `NUMERIC = ["age","monthly_income_eur","avg_amount_eur","freq_per_month","days_since_last","tenure_days","gp_90d_eur"]` and `CATEGORICAL = ["gender","nationality","send_country","corridor_id"]`.
+  - `elbow(features, ks=range(2,9), sample=5000, seed=42) -> list[{k, cost}]`.
+  - `fit_clusters(features, k, sample=10000, seed=42) -> ClusterResult(labels: np.ndarray (all customers, via predict), centroids, cost)`.
+    - Numerics: log1p for income, amount, days and gp, then standard scaling.
+    - `KPrototypes(n_clusters=k, init="Cao", random_state=seed, n_init=3)`.
+  - `profiles(features, labels) -> list[{cluster, size, share, avg_amount_eur, freq_per_month, days_since_last, gp_90d_eur, top_corridors: [(id, share)], top_nationality, gender_mix}]`.
+  - `project_2d(features, labels, sample=3000, seed=42) -> list[{x, y, cluster}]`: PCA on the scaled numerics plus one-hot categoricals.
+  - `propose_rules(features, labels, cluster: int, max_depth=3) -> ProposedRules(rules: list[Rule], precision: float, recall: float, member_count: int)`.
+    - Fit a one-vs-rest `DecisionTreeClassifier(max_depth, min_samples_leaf=50, class_weight="balanced")` on raw numerics plus one-hot categoricals.
+    - Pick the leaf predicting the cluster with the highest F1.
+    - Turn its path into AND rules: numeric splits become `lte`/`gt`, rounded to 2 sig. figs; a one-hot split becomes `eq` (>0.5) or `ne` (≤0.5).
+    - Merge repeated bounds on the same attribute.
+
+- [x] **Step 1: Write failing tests** on a synthetic frame with 3 planted, well-separated groups:
+  - `fit_clusters(k=3)` recovers them with adjusted Rand index > 0.8;
+  - `elbow` costs are non-increasing;
+  - `propose_rules` for a group planted by `avg_amount_eur > 1000` returns a rule on `avg_amount_eur` with op `gt` and precision > 0.9;
+  - all returned rules pass `compile_rules`;
+  - the same seed gives the same labels.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS. Time `fit_clusters` at k=5 on 50k customers and expect under 60 s; if slower, lower `sample`.
+- [x] **Step 5:** Commit with `feat(clustering): k-prototypes, profiles, projection, rule proposal`.
+
+### Task 20: Clustering API and screen
+
+**Files:**
+- Create: `backend/app/clustering/api.py`, `frontend/src/pages/Clustering.tsx`. Test: `backend/tests/clustering/test_clustering_api.py`, `frontend/src/pages/Clustering.test.tsx`
+
+**Interfaces:**
+- Produces:
+  - `POST /api/clustering/elbow {ks?}` → `[{k, cost}]`.
+  - `POST /api/clustering/run {k, seed?}` → `{run_id, k, profiles, projection, proposed: [{cluster, rules, precision, recall, member_count}]}`. The result is cached in memory by `(k, seed, meta.seed)`.
+  - `POST /api/clustering/{run_id}/save {cluster, name}` → 201 Segment with `source="cluster"` and `source_meta={run_id, k, cluster, precision, recall}`. Only rules are stored, never a member list (decision 18).
+
+Screen:
+- An elbow line chart, then a k picker.
+- A scatter (Recharts `ScatterChart`, colour by cluster from `SEGMENT_COLORS`).
+- A grid of profile cards. Each card shows the proposed rules, precision and recall, plus a "Save as segment" name field and button.
+
+- [x] **Step 1: Write failing tests:** the API save → `GET /api/segments` includes `source == "cluster"` and the rules equal the proposal. In the UI, the card shows "precision 92%" from mocked data, and Save posts the cluster id.
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(clustering): API and screen`.
+
+---
+
+# Slice 5: Market model, packaging, showcase
+
+### Task 21: Market model settings and regeneration
+
+**Files:**
+- Create: `backend/app/market/api.py`, `frontend/src/pages/MarketModel.tsx`. Test: `backend/tests/market/test_market_api.py`
+
+**Interfaces:**
+- Produces:
+  - `GET /api/market-params` → `{version, params, history: [{version, created_at}]}`.
+  - `PUT /api/market-params` (params) → a new version. Bounds:
+    - weights ≥ 0
+    - `0 ≤ loss_aversion ≤ 1`
+    - `0 ≤ noise_sd ≤ 1`
+    - `0 ≤ baseline_churn_daily ≤ 0.02`
+  - `POST /api/admin/regenerate {seed, n_customers}` → `SeedStats`. It deletes experiments and keeps segments.
+
+Page:
+- A form of all params, with defaults and a "Reset to defaults" button.
+- A formula explainer (the Task 3 formulas rendered as text).
+- A note: "Changes apply to new experiments; existing readouts keep the version they ran with".
+- A Regenerate data panel with a seed input and a confirm dialog: "This deletes all experiments. Segment definitions are kept."
+
+- [x] **Step 1: Write failing tests:**
+  - PUT creates version 2, and GET returns it;
+  - an out-of-bounds value → 422;
+  - regenerate with a new seed changes the `customers` checksum, keeps segments, and empties experiments (Review Focus 5).
+- [x] **Step 2:** Run the tests. Expected: FAIL.
+- [x] **Step 3:** Implement. Regeneration runs synchronously behind a page-level spinner.
+- [x] **Step 4:** Run the tests. Expected: PASS.
+- [x] **Step 5:** Commit with `feat(market): versioned settings and regeneration`.
+
+### Task 22: Packaging, deploy and showcase docs
+
+**Files:**
+- Create: `Dockerfile`, `render.yaml`, `frontend/e2e/hero.spec.ts`, `README.md`, `Docs/architecture.md`
+- Modify: `backend/app/main.py` (serve `frontend/dist` for non-`/api` paths, and seed on startup if the DB is missing)
+
+**Interfaces:**
+- Consumes: everything.
+- Produces:
+  - A single image: a Node build stage for the frontend, then a Python runtime stage.
+  - The container runs `uvicorn app.main:app --port $PORT`. On startup with no DB, it seeds with `PRICING_N_CUSTOMERS` (default 50000) and `PRICING_SEED` (default 42).
+
+- [x] **Step 0:** Check that Task 0 Part B steps 1–2 are done (Docker running, Render account connected to GitHub). If not, stop and ask the user to do it. Part B steps 3–4 (make the repo public, turn on branch protection) come after this task's PR is merged and the README is final.
+- [x] **Step 1: Write the Playwright hero smoke test:** open `/segments` → create a segment `send_country eq UK` → open a new experiment → variant bulk `+15 bps` → fill in the pre-reg → Run → the readout shows a `VerdictBadge` and a "Reveal ground truth" toggle.
+- [x] **Step 2:** Run `docker build -t pricing . && docker run -p 8000:8000 pricing`, then `npx playwright test --trace off`. Expected: PASS.
+- [x] **Step 3:** Write the README sections:
+  - the problem;
+  - a screenshot per main screen (taken at deviceScaleFactor 2);
+  - how the behaviour model works (the formulas);
+  - experiment methodology (assignment, CUPED, bootstrap, verdict rules);
+  - engine validation: the headline numbers from `Docs/engine-validation.md` (false-positive rate, interval coverage, detection vs predicted power), with a link to the report;
+  - how it was built with AI (links to the PRD, decision log, this plan and CLAUDE.md);
+  - local run (`make dev`);
+  - the hosted link.
+- [x] **Step 4:** Add `render.yaml` (Docker web service on the free tier). The owner deploys from their Render account. If the free tier's memory can't hold 50k customers, set `PRICING_N_CUSTOMERS=20000` and say so in the README.
+- [x] **Step 5:** Run `make test` and the Playwright test. Expected: all pass. Commit with `chore: docker, deploy, README`.
+
+---
+
+## Self-review notes
+
+- **Environment and workflow:** Task 0 Part A sets up tools, GitHub, `gh` and a private repo before Task 1; Part B covers Docker, Render, going public and branch protection around Task 22. Every task from Task 1 on is one branch and one PR, with CI (added in Task 1) green before the user squash-merges.
+- **Coverage:** every decision-log item maps to a task:
+  - 1–2 → whole plan order
+  - 3–4 → T2
+  - 5 → T5
+  - 6 → T6/T9/T19
+  - 7 → T4
+  - 8–10 → T3/T15/T21
+  - 11–12 → T13
+  - 13 → T12
+  - 14 → T12/T14/T18
+  - 15 → T15
+  - 16 → T16/T18
+  - 17 → T9–T11
+  - 18 → T19–T20
+  - 19 → T11/T20
+  - 20 → T7/T8/T21
+  - 21 → T1
+  - 22 → T22
+- **Not built:** Customer, transfer and pricing screens have no create or delete actions (decision 20).
+- **Engine validation:** Task 16b scores the analysis against the simulator's ground truth over hundreds of seeded runs (A/A false positives, CI coverage, power, bias, CUPED gain). It runs with `make validate`, not in CI, and its report goes in `Docs/` and the README.
+- **Design system:** Task 1b fixes tokens, number formats and base components before any screen exists; Tasks 8, 11, 18 and 20 build on it, and `CLAUDE.md` forbids raw colours and ad-hoc formatting in pages.
+- **Open choices left to the implementer:** exact Faker fields beyond those named.

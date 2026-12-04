@@ -1,0 +1,85 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../api/client'
+import type { PowerSuggestion, PriceRow, Segment } from '../api/types'
+import ExperimentEdit from './ExperimentEdit'
+
+vi.mock('../api/client', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../api/client')>()
+  return { ...real, api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() } }
+})
+
+const SEGMENTS: Segment[] = [
+  {
+    segment_id: 1, name: 'UK all', rules: [{ attribute: 'send_country', op: 'eq', value: 'UK' }], source: 'rules',
+    source_meta: null, member_count: 28000, created_at: '2026-12-01T00:00:00', updated_at: '2026-12-01T00:00:00',
+  },
+]
+const PRICES: PriceRow[] = [
+  {
+    corridor_id: 'UK-PL', fee_eur: 0.99, fx_margin_bps: 45, cost_fixed_eur: 0.25, cost_bps: 15,
+    gp_at_reference: { '50': 0.89, '200': 1.34, '1000': 3.74, '5000': 15.74 },
+  },
+]
+const POWER: PowerSuggestion = {
+  duration_days: 28, required_per_arm: 9000, available_per_arm: 14000, baseline_gp_per_customer: 5, sd: 12, underpowered: false,
+}
+
+function setup(issues: { field: string; message: string; severity: 'error' | 'warning' }[]) {
+  vi.mocked(api.get).mockImplementation(async (path: string) => {
+    if (path === '/api/segments') return SEGMENTS
+    if (path === '/api/prices') return PRICES
+    throw new Error(`unexpected GET ${path}`)
+  })
+  vi.mocked(api.post).mockImplementation(async (path: string) => {
+    if (path === '/api/experiments/power') return POWER
+    if (path === '/api/experiments/validate') return { issues: issues.map((i) => ({ corridor_id: '', ...i })) }
+    throw new Error(`unexpected POST ${path}`)
+  })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/experiments/new']}>
+        <Routes>
+          <Route path="/experiments/new" element={<ExperimentEdit />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('ExperimentEdit', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('warns "Underpowered" when the duration is below the power suggestion', async () => {
+    setup([])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('checkbox', { name: /UK all/ }))
+    await user.type(screen.getByLabelText('Minimum detectable effect'), '5')
+    expect(await screen.findByText(/Suggested: 28 days/)).toBeInTheDocument()
+    expect(screen.queryByText('Underpowered.')).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText('Duration'), '21')
+    expect(await screen.findByText('Underpowered.')).toBeInTheDocument()
+  })
+
+  it('keeps Run disabled while validation returns an error', async () => {
+    setup([{ field: 'prereg.hypothesis', message: 'Write the hypothesis (at least 20 characters).', severity: 'error' }])
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Name'), 'UK FX +15')
+    await user.click(await screen.findByRole('checkbox', { name: /UK all/ }))
+    expect(await screen.findByText('Write the hypothesis (at least 20 characters).')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run experiment' })).toBeDisabled()
+  })
+
+  it('enables Run when validation has only warnings', async () => {
+    setup([{ field: 'variants.A', message: 'A charges the same as control on every targeted corridor.', severity: 'warning' }])
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Name'), 'UK FX +15')
+    await user.click(await screen.findByRole('checkbox', { name: /UK all/ }))
+    expect(await screen.findByText(/charges the same as control/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run experiment' })).toBeEnabled()
+  })
+})

@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens (Task 1b). Raw values for charts live in src/lib/tokens.ts; keep both in step.
+ * Pages use only these tokens: no raw hex colours.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Neutrals */
+  --color-ink: #0f172a;
+  --color-ink-muted: #334155;
+  --color-ink-subtle: #64748b; /* hints only, at 14 px or larger */
+  --color-line: #e2e8f0;
+  --color-line-strong: #cbd5e1; /* control borders */
+  --color-canvas: #f8fafc;
+  --color-surface: #ffffff;
+  --color-muted: #f1f5f9; /* disabled fill, neutral badges */
+
+  /* Primary: clickable things and selected rows only */
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1e40af;
+  --color-primary-tint: #eff6ff;
+
+  /* Verdicts and states (fg / bg) */
+  --color-verdict-scale: #166534;
+  --color-verdict-scale-bg: #dcfce7;
+  --color-verdict-hold: #334155;
+  --color-verdict-hold-bg: #f1f5f9;
+  --color-verdict-stop: #991b1b;
+  --color-verdict-stop-bg: #fee2e2;
+  --color-verdict-unclear: #92400e;
+  --color-verdict-unclear-bg: #fef3c7;
+
+  /* Danger buttons and invalid fields */
+  --color-danger: #b91c1c;
+  --color-danger-hover: #991b1b;
+
+  /* Alert borders and body text */
+  --color-alert-info-line: #bfdbfe;
+  --color-alert-info-text: #1e3a8a;
+  --color-alert-warning-line: #fcd34d;
+  --color-alert-warning-text: #78350f;
+  --color-alert-danger-line: #fca5a5;
+  --color-alert-danger-text: #7f1d1d;
+
+  /* Type scale: size / line-height */
+  --text-display: 28px;
+  --text-display--line-height: 36px;
+  --text-h1: 22px;
+  --text-h1--line-height: 28px;
+  --text-h2: 17px;
+  --text-h2--line-height: 24px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-small: 12px;
+  --text-small--line-height: 16px;
+  --text-control: 13px;
+  --text-control--line-height: 20px;
+
+  /* Radius: 6 px controls, 10 px cards; badges use rounded-full */
+  --radius-control: 6px;
+  --radius-card: 10px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+    background: var(--color-canvas);
+  }
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+}
+
+@utility label {
+  font-size: var(--text-small);
+  line-height: var(--text-small--line-height);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}

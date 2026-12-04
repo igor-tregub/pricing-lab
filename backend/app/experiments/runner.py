@@ -1,0 +1,153 @@
+"""Run an experiment on the behaviour engine: snapshot, assign, simulate, and simulate the counterfactual.
+
+The counterfactual is the same customers, same seed, at the old price (rel_change = 0). Because the engine
+uses common random numbers, a control customer's simulated transfers equal their counterfactual exactly,
+and a variant customer's difference from their counterfactual is the price effect alone (ground truth).
+"""
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+import duckdb
+import numpy as np
+import pandas as pd
+
+from app.customers.features import customer_features
+from app.experiments.assignment import assign_arms
+from app.experiments.models import CONTROL, ExperimentSpec
+from app.experiments.power import PowerSuggestion, suggest_duration
+from app.experiments.validation import base_prices, resolve_prices
+from app.market.engine import Population, simulate_days
+from app.market.params import MarketParams, get_market_params
+from app.pricing.economics import gross_profit, total_cost_pct
+from app.segments import store as segment_store
+from app.segments.rules import Rule, member_ids
+
+SIM_COLUMNS = ["customer_id", "arm", "date", "amount", "fee_eur", "fx_margin_bps", "gp_eur"]
+
+
+@dataclass
+class RunData:
+    assignment: pd.DataFrame  # customer_id, arm, corridor_id, is_new
+    sim: pd.DataFrame  # SIM_COLUMNS, at each arm's price
+    counterfactual: pd.DataFrame  # SIM_COLUMNS, everyone at the control price
+    churn: pd.DataFrame  # customer_id, churn_date: customers who churned during the run
+    pre: pd.DataFrame  # customer_id, date, amount, revenue, gp_eur: history over the D days up to today
+    sensitivity: pd.Series  # latent price sensitivity by customer_id (ground truth only)
+    params: MarketParams
+    params_version: int
+    segment_member_total: int
+    segments: dict[int, tuple[str, np.ndarray]]  # segment_id -> (name, member ids at launch)
+    power: PowerSuggestion | None  # Task 14's suggestion for the assigned customers; None without an MDE
+
+
+def _customers(conn: duckdb.DuckDBPyConnection, ids: np.ndarray) -> pd.DataFrame:
+    """Engine inputs for `ids`; corridor_rate is the mean over the whole corridor, as in the seed."""
+    return conn.execute(
+        """with c as (
+               select *, avg(base_daily_rate) over (partition by corridor_id) as corridor_rate from customers
+           )
+           select customer_id, corridor_id, base_daily_rate, corridor_rate, amount_mu, amount_sigma,
+                  price_sensitivity, signup_date, churned_on is not null as churned
+           from c where customer_id in (select unnest($ids)) order by customer_id""",
+        {"ids": ids.tolist()},
+    ).df()
+
+
+def _price_table(conn: duckdb.DuckDBPyConnection, spec: ExperimentSpec, corridors: set[str]) -> pd.DataFrame:
+    """One row per (arm, corridor_id): fee_eur, fx_margin_bps, cost_fixed_eur, cost_bps."""
+    base = base_prices(conn)
+    costs = conn.execute("select corridor_id, cost_fixed_eur, cost_bps from prices").df()
+    rows = [{"arm": CONTROL, **c.model_dump()} for c in base]
+    for v in spec.variants:
+        rows += [{"arm": v.name, **c.model_dump()} for c in resolve_prices(v, base, corridors)]
+    return pd.DataFrame(rows).merge(costs, on="corridor_id")
+
+
+def _priced(transfers: pd.DataFrame, cust: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:
+    """Engine transfers with the arm, the price charged and GP. `cust` has customer_id, arm, price_arm."""
+    t = transfers.merge(cust, on="customer_id", how="left")
+    t = t.merge(prices, left_on=["price_arm", "corridor_id"], right_on=["arm", "corridor_id"], suffixes=("", "_p"))
+    t["gp_eur"] = gross_profit(t["amount"], t["fee_eur"], t["fx_margin_bps"], t["cost_fixed_eur"], t["cost_bps"])
+    t["date"] = t["date"].astype("datetime64[s]")
+    return t.sort_values(["date", "customer_id"], kind="stable")[SIM_COLUMNS].reset_index(drop=True)
+
+
+def run_experiment(conn: duckdb.DuckDBPyConnection, spec: ExperimentSpec) -> RunData:
+    today: date = conn.execute("select today from meta").fetchone()[0]
+    version, params = get_market_params(conn)
+
+    # 1. Snapshot each segment's members and their de-duplicated union (decisions 12 and 15).
+    segments: dict[int, tuple[str, np.ndarray]] = {}
+    for sid in spec.segment_ids:
+        seg = segment_store.get_segment(conn, sid, with_count=False)
+        segments[sid] = (seg["name"], member_ids(conn, [Rule(**r) for r in seg["rules"]]))
+    union = np.unique(np.concatenate([ids for _, ids in segments.values()]))
+
+    # 2. Assign arms, stratified by corridor and new vs repeat.
+    feats = customer_features(conn, today)
+    feats = feats[feats.customer_id.isin(union)][["customer_id", "corridor_id", "is_new"]]
+    arms = assign_arms(feats, spec.arm_shares(), spec.eligible_share, spec.seed)
+    assignment = arms.merge(feats, on="customer_id")[["customer_id", "arm", "corridor_id", "is_new"]]
+
+    # 3. Population from today's state; customers already churned stay churned.
+    c = _customers(conn, assignment["customer_id"].to_numpy())
+    c = c.merge(assignment[["customer_id", "arm"]], on="customer_id")
+    pop = Population(
+        customer_id=c["customer_id"].to_numpy(),
+        base_daily_rate=c["base_daily_rate"].to_numpy(),
+        corridor_rate=c["corridor_rate"].to_numpy(),
+        amount_mu=c["amount_mu"].to_numpy(),
+        amount_sigma=c["amount_sigma"].to_numpy(),
+        sensitivity=c["price_sensitivity"].to_numpy(),
+        active_from=pd.to_datetime(c["signup_date"]).to_numpy().astype("datetime64[D]"),
+        churned=c["churned"].to_numpy(dtype=bool),
+    )
+
+    # 4. Relative change in each customer's all-in cost at their median amount.
+    prices = _price_table(conn, spec, set(c["corridor_id"]))
+    by_key = prices.set_index(["arm", "corridor_id"])
+    new = by_key.loc[list(zip(c["arm"], c["corridor_id"]))]
+    old = by_key.loc[list(zip([CONTROL] * len(c), c["corridor_id"]))]
+    median_amount = np.exp(c["amount_mu"].to_numpy())
+    new_pct = total_cost_pct(median_amount, new["fee_eur"].to_numpy(), new["fx_margin_bps"].to_numpy())
+    old_pct = total_cost_pct(median_amount, old["fee_eur"].to_numpy(), old["fx_margin_bps"].to_numpy())
+    rel_change = np.where(old_pct > 0, new_pct / np.where(old_pct > 0, old_pct, 1) - 1, 0.0)
+
+    # 5–6. Simulate the run and its counterfactual with the same seed.
+    start = today + timedelta(days=1)
+    sim = simulate_days(pop, start, spec.duration_days, rel_change, params, np.random.default_rng(spec.seed))
+    cf = simulate_days(pop, start, spec.duration_days, np.zeros(len(c)), params, np.random.default_rng(spec.seed))
+
+    cust = c[["customer_id", "arm", "corridor_id"]]
+    sim_df = _priced(sim.transfers, cust.assign(price_arm=cust["arm"]), prices)
+    cf_df = _priced(cf.transfers, cust.assign(price_arm=CONTROL), prices)
+
+    churned = ~np.isnat(sim.churn_date)
+    churn = pd.DataFrame({"customer_id": pop.customer_id[churned], "churn_date": sim.churn_date[churned].astype("datetime64[s]")})
+
+    pre = conn.execute(
+        """select customer_id, date, amount_eur as amount, revenue_eur as revenue, gp_eur from transfers
+           where customer_id in (select unnest($ids)) and date > $today - $days::integer and date <= $today
+           order by date, customer_id, transfer_id""",
+        {"ids": pop.customer_id.tolist(), "today": today, "days": spec.duration_days},
+    ).df()
+
+    mde = spec.prereg.decision_rule.mde_rel
+    power = (
+        suggest_duration(conn, pop.customer_id, 1 + len(spec.variants), mde, spec.control_share) if mde else None
+    )
+
+    return RunData(
+        assignment=assignment,
+        sim=sim_df,
+        counterfactual=cf_df,
+        churn=churn,
+        pre=pre,
+        sensitivity=pd.Series(c["price_sensitivity"].to_numpy(), index=c["customer_id"].to_numpy(), name="price_sensitivity"),
+        params=params,
+        params_version=version,
+        segment_member_total=len(union),
+        segments={sid: (name, np.intersect1d(ids, pop.customer_id)) for sid, (name, ids) in segments.items()},
+        power=power,
+    )

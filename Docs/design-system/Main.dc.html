@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Colour tokens</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E40AF}
+</style>
+</helmet>
+<div style="width: 1280px; height: 1180px; box-sizing: border-box; padding: 64px; background: #F8FAFC; font-family: Inter, system-ui, sans-serif; color: #0F172A; display: flex; flex-direction: column; gap: 40px">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #334155">Foundations</div>
+<h1 style="margin: 0; font-size: 32px; line-height: 40px; font-weight: 700">Colour tokens</h1>
+<p style="margin: 0; font-size: 15px; line-height: 22px; color: #334155; max-width: 760px">Calm neutrals for dense tables, one blue for actions, and fixed meanings for verdicts and experiment arms. Every text pair below passes 4.5:1. Token names are the Tailwind keys.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px">
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Neutrals</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #0F172A"></div><div style="font-size: 13px; font-weight: 600">ink</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#0F172A · text</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #334155"></div><div style="font-size: 13px; font-weight: 600">ink-muted</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#334155 · labels</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #64748B"></div><div style="font-size: 13px; font-weight: 600">ink-subtle</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#64748B · hints ≥14px</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #E2E8F0"></div><div style="font-size: 13px; font-weight: 600">line</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#E2E8F0 · borders</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #F8FAFC; border: 1px solid #E2E8F0; box-sizing: border-box"></div><div style="font-size: 13px; font-weight: 600">canvas</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#F8FAFC · page</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #FFFFFF; border: 1px solid #E2E8F0; box-sizing: border-box"></div><div style="font-size: 13px; font-weight: 600">surface</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#FFFFFF · cards</div></div>
+</div>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Action</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: {{accent}}"></div><div style="font-size: 13px; font-weight: 600">primary</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#1D4ED8 · buttons, links</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #1E40AF"></div><div style="font-size: 13px; font-weight: 600">primary-hover</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#1E40AF</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #EFF6FF; border: 1px solid #BFDBFE; box-sizing: border-box"></div><div style="font-size: 13px; font-weight: 600">primary-tint</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#EFF6FF · selected row</div></div>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 20px; color: #334155">Blue is for things you can click. Don't use it for data that is merely "good"; that is what the verdict colours are for.</p>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Verdicts and status</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 6px; background: #DCFCE7"><span style="font-size: 14px; font-weight: 600; color: #166534">Scale</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #166534">#166534 on #DCFCE7</span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 6px; background: #F1F5F9"><span style="font-size: 14px; font-weight: 600; color: #334155">Hold</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#334155 on #F1F5F9</span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 6px; background: #FEE2E2"><span style="font-size: 14px; font-weight: 600; color: #991B1B">Stop</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #991B1B">#991B1B on #FEE2E2</span></div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 6px; background: #FEF3C7"><span style="font-size: 14px; font-weight: 600; color: #92400E">Unclear</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #92400E">#92400E on #FEF3C7</span></div>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 20px; color: #334155">The same four pairs also mark validation: green = OK, amber = warning (underpowered), red = blocked (negative margin). Always pair colour with a word or icon, never colour alone.</p>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Experiment arms (charts)</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #64748B"></div><div style="font-size: 13px; font-weight: 600">Control</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#64748B</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #1D4ED8"></div><div style="font-size: 13px; font-weight: 600">Variant A</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#1D4ED8</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #EA580C"></div><div style="font-size: 13px; font-weight: 600">Variant B</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#EA580C</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 64px; border-radius: 6px; background: #0F766E"></div><div style="font-size: 13px; font-weight: 600">Variant C</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #334155">#0F766E</div></div>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 20px; color: #334155">Control is always grey and drawn dashed. Confidence bands use the arm's colour at 15% opacity. Segments and clusters reuse this order, then fall back to #7C3AED and #B45309.</p>
+</section>
+</div>
+
+<section style="background: #0F172A; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: #F8FAFC">frontend/tailwind.config.ts · theme.extend.colors</h2>
+<pre style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; color: #CBD5E1; white-space: pre-wrap">ink: { DEFAULT: '#0F172A', muted: '#334155', subtle: '#64748B' },  line: '#E2E8F0',  canvas: '#F8FAFC',  surface: '#FFFFFF',
+primary: { DEFAULT: '#1D4ED8', hover: '#1E40AF', tint: '#EFF6FF' },
+verdict: { scale: { fg: '#166534', bg: '#DCFCE7' }, hold: { fg: '#334155', bg: '#F1F5F9' }, stop: { fg: '#991B1B', bg: '#FEE2E2' }, unclear: { fg: '#92400E', bg: '#FEF3C7' } },
+arm: { control: '#64748B', a: '#1D4ED8', b: '#EA580C', c: '#0F766E' }   // also exported as ARM_COLORS for Recharts</pre>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1D4ED8","options":["#1D4ED8","#0F766E","#4338CA"]},"$preview":{"width":1280,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() {
+return { accent: this.props.accent ?? '#1D4ED8' };
+}
+}
+</script>
+</body>
+</html>

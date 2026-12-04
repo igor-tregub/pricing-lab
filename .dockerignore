@@ -1,0 +1,16 @@
+**/node_modules
+**/.venv
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/*.duckdb
+**/*.duckdb.wal
+backend/data
+.git
+.github
+.superpowers
+.claude
+Docs
+frontend/e2e
+frontend/test-results
+frontend/playwright-report

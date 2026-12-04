@@ -1,0 +1,614 @@
+# Build decisions
+
+Every decision taken while building the prototype that the spec and the plan didn't already settle: gaps filled, plan steps changed, or choices between options. They're grouped by task, in build order.
+
+- **Spec:** `Docs/Pricing Prototype - Decision Log.md`. It holds the product decisions made before the build and is not edited here.
+- **Plan:** [`Docs/superpowers/plans/2026-12-03-pricing-prototype.md`](superpowers/plans/2026-12-03-pricing-prototype.md).
+- **Decided by:** **Owner** is the product owner; **Claude** is the coding agent, which decides within the spec and the plan and records the decision here.
+- Each entry gives the decision, **why**, and **if wrong**: what it would cost to revisit.
+- **Keeping it current:** every task's PR adds its decisions here, in the same PR (see the team workflow in the plan and in `CLAUDE.md`).
+
+---
+
+## Before Task 0: Planning
+
+Choices made while shaping the plan and the design system, before any code.
+
+**D1. The design system is a canvas plus a written spec.** The visual reference is a Claude design canvas (colour, type, components, readout, Venn and UpSet boards). Its source files are copied to `Docs/design-system/`, and Task 1b turns it into a written spec that the code follows.
+- Why: the coding agent can't open the private canvas, so the plan must say everything the code needs.
+- If wrong: none; the canvas stays a reference.
+- Decided by: Claude, approved by Owner.
+
+**D2. All money in the design is in euros.** The canvas switched from £ to €, pence to cents, and "GBP-equivalent" to "EUR".
+- Why: the plan's Global Constraints say all money is EUR.
+- If wrong: none.
+- Decided by: Owner.
+
+**D3. Add Task 16b, Monte Carlo validation of the experiment engine.** It covers A/A false positives, CI coverage against the simulator's ground truth, detection rate against predicted power, bias, and how much CUPED narrows the CI.
+- Why: it shows the readout's verdicts can be trusted across many runs, not just one, which is a strong point when presenting the prototype.
+- If wrong: about a day of work.
+- Decided by: Owner, proposed by Claude.
+
+**D4. A product-team workflow on GitHub.** One branch and one PR per task; the owner squash-merges; the repo is private until the showcase (Task 22); progress lives in `Docs/PROGRESS.md`.
+- Why: it simulates how a product team ships, and lets work survive a cleared context.
+- If wrong: slower, but each step is reviewable.
+- Decided by: Owner.
+
+**D5. The agent builds inline, one task at a time, and reviews its own work.** No separate reviewer agent per task.
+- Why: the owner hasn't asked for subagents. Each PR's tests, plus the owner's review, are the gate.
+- If wrong: a self-review can miss what a fresh reviewer would catch.
+- Decided by: Claude.
+
+---
+
+## [Task 0: Local tools and accounts](superpowers/plans/2026-12-03-pricing-prototype.md#task-0-local-tools-and-accounts)
+
+Installed uv, Python 3.12, the GitHub CLI and the DuckDB CLI; created the private repo. (No PR: pushed straight to `main`.)
+
+**D6. Install the GitHub CLI through Homebrew** instead of the `.pkg` installer the plan named.
+- Why: GitHub's instructions suggested Homebrew.
+- If wrong: none; its PATH line is in `~/.zprofile`.
+- Decided by: Owner.
+
+**D7. Install the optional DuckDB CLI**, for querying the database by hand.
+- Why: useful for checking data.
+- If wrong: none.
+- Decided by: Owner.
+
+---
+
+## [Task 1: Repository scaffold](superpowers/plans/2026-12-03-pricing-prototype.md#task-1-repository-scaffold) · [PR #1](https://github.com/igor-tregub/pricing-prototype/pull/1)
+
+FastAPI backend with `/api/health`, a Vite + React + TypeScript frontend, Makefile, CI and `CLAUDE.md`.
+
+**D8. Use current package versions: React 19, react-router 8, Vite 8, Vitest 5, Tailwind 4; CI on Node 24.** The plan said React 18, router v6 and Node 20.
+- Why: the current packages need Node ≥ 22.22, and the spec doesn't pin versions.
+- If wrong: the plan's router v6 snippets need small changes.
+- Decided by: Claude.
+
+**D9. Keep `httpx` for the test client** despite Starlette's deprecation warning suggesting `httpx2`.
+- Why: switching to a package that couldn't be verified was blocked.
+- If wrong: one warning line per test run.
+- Decided by: Claude.
+
+**D10. Ignore `*.duckdb` files anywhere**, not only `data/*.duckdb` at the root.
+- Why: the database lives in `backend/data/`, which the root-only pattern missed.
+- If wrong: none.
+- Decided by: Claude.
+
+**D11. Wire `make seed` before the seed CLI exists.**
+- Why: the Makefile is complete from the start; the command works from Task 5.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 1b: Design system foundations](superpowers/plans/2026-12-03-pricing-prototype.md#task-1b-design-system-foundations) · [PR #2](https://github.com/igor-tregub/pricing-prototype/pull/2)
+
+Tailwind tokens, number formatters, eight base components and a style guide page.
+
+**D12. Add tokens the canvas uses but the token table didn't list:**
+- `line-strong` (control borders) and `muted`;
+- `danger` and `danger-hover`;
+- the alert border and text colours;
+- a 13 px `text-control` size.
+- Why: so no component needs a raw hex colour.
+- If wrong: a few unused theme values.
+- Decided by: Claude.
+
+**D13. Tabs follow the WAI-ARIA keyboard pattern** (arrow keys, Home, End), found in self-review.
+- Why: inactive tabs were otherwise unreachable by keyboard.
+- If wrong: none.
+- Decided by: Claude.
+
+**D14. A disabled field gets a grey fill, and the barrel file is `index.ts`, not `.tsx`.**
+- Why: disabled fields didn't look disabled; the barrel has no JSX.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 2: Corridors, economics and price validation](superpowers/plans/2026-12-03-pricing-prototype.md#task-2-corridors-economics-and-price-validation) · [PR #3](https://github.com/igor-tregub/pricing-prototype/pull/3)
+
+The 12 corridors, gross-profit maths, and validation of a price table.
+
+**D15. A loss-making price is reported against `field="margin"` and names the smallest losing amount**, e.g. "negative margin at €50".
+- Why: the fee and the FX margin cause it together; the plan named no field.
+- If wrong: the UI highlights the row rather than one input.
+- Decided by: Claude.
+
+**D16. Don't check margin when a fee or FX bound already failed.**
+- Why: one clear message per cell; the plan's own test expects only the bound error.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 3: Market params and behaviour engine](superpowers/plans/2026-12-03-pricing-prototype.md#task-3-market-params-and-behaviour-engine) · [PR #4](https://github.com/igor-tregub/pricing-prototype/pull/4)
+
+The behaviour engine that generates the history and simulates every experiment, with common random numbers.
+
+**D17. Fix the plan's churn-count test**: count with `~np.isnat(...)`, not `np.isfinite(churn_date.astype(float))`.
+- Why: a missing date casts to a finite number, so the plan's check was always true.
+- If wrong: none.
+- Decided by: Claude.
+
+**D18. Simulate day by day, vectorised over customers**, instead of one customers × days matrix.
+- Why: the matrix would need about 440 MB for 50k × 365; drawing each day's numbers in a fixed order keeps common random numbers.
+- If wrong: slightly slower seeding.
+- Decided by: Claude.
+
+**D19. `churn_date` records only churn during the run**; customers who start churned keep an empty date.
+- Why: a run can't know when they left.
+- If wrong: history churn dates must come from the history run, which is how Task 5 does it.
+- Decided by: Claude.
+
+---
+
+## [Task 4: Customer generator](superpowers/plans/2026-12-03-pricing-prototype.md#task-4-customer-generator) · [PR #5](https://github.com/igor-tregub/pricing-prototype/pull/5)
+
+Synthetic customers with PRD attributes and a hidden price sensitivity.
+
+**D20. Names are a gender-matched first name plus a last name.**
+- Why: Faker's `name()` added titles and degrees ("Univ.Prof. … B.Sc.", "Mr …") and ignored gender.
+- If wrong: none.
+- Decided by: Claude.
+
+**D21. British nationality is `GB`** (ISO 3166), while corridor ids keep `UK`.
+- Why: the spec says ISO 2-letter codes.
+- If wrong: nationality rules use "GB", not "UK".
+- Decided by: Claude.
+
+**D22. Seed Faker per locale with `seed_instance`**, from the same random generator, not the global `Faker.seed`.
+- Why: no hidden global state between runs.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 5: Seed pipeline and database schema](superpowers/plans/2026-12-03-pricing-prototype.md#task-5-seed-pipeline-and-database-schema) · [PR #6](https://github.com/igor-tregub/pricing-prototype/pull/6)
+
+The schema, a versioned market-params store, and a seeded 12-month history from the engine.
+
+**D23. Raise the base send rate from 1.3 to 2.2 transfers a month**, giving 886,793 history transfers instead of 524,290.
+- Why: the plan expected about 900k. The engine matched its inputs, but the estimate ignored that half the customers sign up during the year and a third churn. The Task 4 text in the plan was updated.
+- If wrong: one constant (`MEAN_DAILY_RATE`).
+- Decided by: Owner, after Claude found the gap.
+
+**D24. Create the `segments` and `experiments` tables now**, with their final columns from Tasks 10 and 12.
+- Why: the reseed test needs rows in them, and later tasks avoid schema changes.
+- If wrong: none.
+- Decided by: Claude.
+
+**D25. Store money unrounded; round only for display.**
+- Why: the Global Constraints say "rounded for display", and `revenue − cost = gp` stays exact.
+- If wrong: none.
+- Decided by: Claude.
+
+**D26. A corridor's rate for the engine is the mean base send rate of its customers.**
+- Why: the plan didn't define `corridor_rate`.
+- If wrong: a small change to how much behaviour regresses to the corridor mean.
+- Decided by: Claude.
+
+**D27. Use `conn.execute(...)` for queries**, not `conn.sql(...).fetchone()`.
+- Why: DuckDB 2.0 removed `.fetchone()` from `conn.sql` results, which later plan snippets still use.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 6: Customer features](superpowers/plans/2026-12-03-pricing-prototype.md#task-6-customer-features) · [PR #7](https://github.com/igor-tregub/pricing-prototype/pull/7)
+
+One SQL query that turns transfers into per-customer behaviour features as of any date.
+
+**D28. Windows include `as_of` and exclude their start day**: "last 365 days" is (as_of − 365, as_of].
+- Why: the plan didn't say; this avoids counting a day twice.
+- If wrong: counts shift by a day at the edges.
+- Decided by: Claude.
+
+**D29. `avg_amount_eur` is over the last 365 days**, like `transfers_12m`.
+- Why: consistent windows.
+- If wrong: none.
+- Decided by: Claude.
+
+**D30. Tenure counts as at least 1 month when computing frequency** (and at most 12).
+- Why: a week-old customer who sent once shouldn't count as "4 a month".
+- If wrong: new customers' frequency reads lower.
+- Decided by: Claude.
+
+**D31. Customers who sign up after `as_of` are left out.**
+- Why: no future data leaks into a point-in-time snapshot.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 7: Base APIs](superpowers/plans/2026-12-03-pricing-prototype.md#task-7-base-apis-customers-transfers-prices-summary) · [PR #8](https://github.com/igor-tregub/pricing-prototype/pull/8)
+
+Customers, transfers, prices and summary endpoints.
+
+**D32. `get_conn` moves to `app/deps.py`**; `app/main.py` re-exports it.
+- Why: route modules importing `main` would be a circular import.
+- If wrong: none.
+- Decided by: Claude.
+
+**D33. `PUT /api/prices` updates only the corridors listed**, all-or-nothing.
+- Why: the UI sends only what changed; nothing is saved if any cell is invalid.
+- If wrong: none.
+- Decided by: Claude.
+
+**D34. Sorting only on an allowed list of columns; anything else returns 422.**
+- Why: latent fields can't be sorted on or probed, and no user text reaches SQL.
+- If wrong: none.
+- Decided by: Claude.
+
+**D35. A `page_size` above 200 is capped silently**, not rejected.
+- Why: friendlier for API users.
+- If wrong: none.
+- Decided by: Claude.
+
+**D36. Customer detail also returns address, signup date and churn date.**
+- Why: the detail screen shows them.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 8: Frontend shell and base screens](superpowers/plans/2026-12-03-pricing-prototype.md#task-8-frontend-shell-and-base-screens) · [PR #9](https://github.com/igor-tregub/pricing-prototype/pull/9)
+
+App shell with navigation, plus the Customers, Customer detail, Transfers and Pricing screens.
+
+**D37. New `NumberCell` component: a text input with a decimal keypad**, added to the design system first.
+- Why: browser number inputs showed "0,99" in a comma locale.
+- If wrong: none.
+- Decided by: Claude.
+
+**D38. Price errors appear under the corridor name**, not in a trailing column.
+- Why: the trailing column was off-screen on narrower windows.
+- If wrong: none.
+- Decided by: Claude.
+
+**D39. The frontend has its own copy of the GP formula** (`lib/economics.ts`) for live previews; server validation stays the gate.
+- Why: instant feedback while typing.
+- If wrong: the preview could drift if the backend formula changes.
+- Decided by: Claude.
+
+**D40. Pricing saves only the changed rows.**
+- Why: smaller requests and clearer errors.
+- If wrong: none.
+- Decided by: Claude.
+
+**D41. Vite pre-bundles the main libraries** (`optimizeDeps.include`).
+- Why: it stops a one-off "Invalid hook call" on the first dev load.
+- If wrong: none.
+- Decided by: Claude.
+
+**D42. The Customers page shows the summary as headline cards.**
+- Why: `/api/summary` existed and the canvas shows KPIs.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 9: Segment rules engine](superpowers/plans/2026-12-03-pricing-prototype.md#task-9-segment-rules-engine) · [PR #10](https://github.com/igor-tregub/pricing-prototype/pull/10)
+
+Rules (attribute, operator, value) compiled to safe SQL over customer features.
+
+**D43. A third attribute type, `boolean`, for "new customer" and "active"**, with `=` and `≠` only.
+- Why: true/false fits neither "number" nor "category".
+- If wrong: the editor needs a yes/no input, which it has.
+- Decided by: Claude.
+
+**D44. Compiled rules use named parameters (`$r0`, `$r1`, …) in a dict**, not a list.
+- Why: the features query uses a named `$as_of`, and DuckDB can't mix named and positional parameters.
+- If wrong: none.
+- Decided by: Claude.
+
+**D45. Membership functions take an optional `as_of` date.**
+- Why: experiments need a point-in-time snapshot.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 10: Segment store, overlap and API](superpowers/plans/2026-12-03-pricing-prototype.md#task-10-segment-store-overlap-and-api) · [PR #11](https://github.com/igor-tregub/pricing-prototype/pull/11)
+
+Saving segments, a live count preview, and exclusive overlap counts.
+
+**D46. Overlap also returns the total number of customers.**
+- Why: the charts show "in none".
+- If wrong: none.
+- Decided by: Claude.
+
+**D47. Segment names are unique regardless of capitals**, and overlap ids must be distinct.
+- Why: "UK" and "uk" would confuse; a repeated id is a mistake.
+- If wrong: none.
+- Decided by: Claude.
+
+**D48. Only a non-draft experiment blocks deleting a segment**, checked through the experiment's `spec.segment_ids`.
+- Why: a draft can be fixed; a completed readout would lose its meaning.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 11: Segments dashboard and editor UI](superpowers/plans/2026-12-03-pricing-prototype.md#task-11-segments-dashboard-and-editor-ui) · [PR #12](https://github.com/igor-tregub/pricing-prototype/pull/12)
+
+Segments dashboard, rule editor with live count, and Venn and UpSet overlap charts.
+
+**D49. Drop `@upsetjs/react` and draw the Venn and UpSet charts in-house**, to the canvas geometry.
+- Why: UpSet.js is licensed AGPL-3.0, or a paid commercial licence. That would bind the public, hosted showcase. The plan's Tech Stack and Task 11 text were updated.
+- If wrong: about 250 lines of chart code to maintain.
+- Decided by: Claude.
+
+**D50. The attributes endpoint also returns the allowed values for category attributes.** Gender, corridor and send country use fixed lists; nationality comes from the data.
+- Why: the "in" multi-select needs them, and a small database could miss a rare value.
+- If wrong: none.
+- Decided by: Claude.
+
+**D51. New design-system components `InlineSelect` and `Stat`**, added to the style guide first.
+- Why: rule rows and KPI cards are shared patterns (the CLAUDE.md rule).
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 12: Experiment model, store and validation](superpowers/plans/2026-12-03-pricing-prototype.md#task-12-experiment-model-store-and-validation) · [PR #13](https://github.com/igor-tregub/pricing-prototype/pull/13)
+
+Experiment spec, variant price resolution, pre-launch checks, and storage that freezes completed experiments.
+
+**D52. Pre-registration fields default to empty; launch validation reports what's missing**, rather than the model rejecting it.
+- Why: drafts must be savable half-filled, and the plan lists "a missing pre-reg field" as an issue.
+- If wrong: none.
+- Decided by: Claude.
+
+**D53. Issues not about one corridor use `corridor_id=""` and a spec path in `field`** (e.g. `prereg.hypothesis`).
+- Why: the UI can place each message by field.
+- If wrong: none.
+- Decided by: Claude.
+
+**D54. Warn when a variant overrides a corridor where no eligible customer sends.**
+- Why: such an override silently does nothing.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 13: Stratified assignment](superpowers/plans/2026-12-03-pricing-prototype.md#task-13-stratified-assignment) · [PR #14](https://github.com/igor-tregub/pricing-prototype/pull/14)
+
+Seeded assignment of customers to arms, stratified by corridor and new vs repeat.
+
+**D55. When a stratum can't be split exactly, the leftover customer goes to the earlier arm** (control first).
+- Why: simple and deterministic.
+- If wrong: at most one customer per stratum of imbalance; ties could be randomised instead.
+- Decided by: Claude.
+
+---
+
+## [Task 14: Power calculator](superpowers/plans/2026-12-03-pricing-prototype.md#task-14-power-calculator) · [PR #15](https://github.com/igor-tregub/pricing-prototype/pull/15)
+
+Sample size per arm and the shortest test duration that can detect the MDE, from real history.
+
+**D56. Variants split the non-control share equally** when working out the smallest arm.
+- Why: the plan didn't say how variant shares are given to the calculator.
+- If wrong: Task 17 can pass explicit shares.
+- Decided by: Claude.
+
+**D57. An optional `durations` argument** (default 7, 14, …, 84 days).
+- Why: lets tests check one duration.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 15: Experiment runner (simulation)](superpowers/plans/2026-12-03-pricing-prototype.md#task-15-experiment-runner-simulation) · [PR #17](https://github.com/igor-tregub/pricing-prototype/pull/17)
+
+Runs an experiment on the behaviour engine: the same customers simulated at their arm's price and at the old price, with the same luck.
+
+**D58. The corridor send rate is the mean over every customer in the corridor**, not only those in the experiment.
+- Why: it's how the seed built the history, so a customer's rate doesn't change because of who else is in the test.
+- If wrong: a small shift in send rates for customers whose corridor is only partly in the test.
+- Decided by: Claude.
+
+**D59. The counterfactual keeps each customer's arm label and charges the control price.**
+- Why: the readout compares each arm with the same customers at the old price, so it needs to group the counterfactual by arm.
+- If wrong: Task 16 regroups it; no data is lost.
+- Decided by: Claude.
+
+**D60. `churn` lists only customers who churned during the run**; customers already churned at the start are in the population but never send.
+- Why: the churn guardrail is about churn caused while the test runs.
+- If wrong: Task 16 can add pre-churned customers from the database.
+- Decided by: Claude.
+
+---
+
+## [Task 16: Analysis and verdict](superpowers/plans/2026-12-03-pricing-prototype.md#task-16-analysis-and-verdict) · [PR #18](https://github.com/igor-tregub/pricing-prototype/pull/18)
+
+Turns a run into the readout: CUPED, winsorising and bootstrap CIs per metric, the pre-registered verdict, breakdowns and the ground-truth check.
+
+**D61. Send rate = transfers per customer per 30 days.**
+- Why: the plan names the metric but doesn't define it. Frequency is what a price change moves first; "share who sent at least once" barely moves in a long test.
+- If wrong: switch the readout to the `sent_any` column, which is already computed.
+- Decided by: Claude.
+
+**D62. Churn is not winsorised** (the other secondary metrics are).
+- Why: churn is 0 or 1 per customer. When fewer than 0.5% churn, the 99.5th percentile is 0 and winsorising would erase every churner.
+- If wrong: none in practice; winsorising a 0/1 metric does nothing or does harm.
+- Decided by: Claude.
+
+**D63. Winsorising cut-offs are taken over the two compared arms together**, and the CUPED covariate (pre-period GP) is winsorised too.
+- Why: the same cut-off in both arms keeps the comparison fair, and an extreme pre-period value shouldn't drive θ.
+- If wrong: slightly different CI widths; no bias either way.
+- Decided by: Claude.
+
+**D64. Only the pre-registered guardrails can stop a test**; if none are selected, both count.
+- Why: pre-registration is the point. A guardrail the PM didn't commit to shouldn't decide the verdict after the fact.
+- If wrong: one argument to `verdict`.
+- Decided by: Claude.
+
+**D65. The runner records each segment's members at launch, the power suggestion and pre-period revenue.**
+- Why: `build_readout` has no database connection, but needs segment names and members for the per-segment breakdown, the power suggestion at run time, and revenue for the pre-period metrics.
+- If wrong: Task 17 could look these up when it stores the readout instead.
+- Decided by: Claude.
+
+**D66. "CUPED leaves the mean unchanged" is tested as the pooled mean**, with a second test that the difference between arms stays unbiased.
+- Why: CUPED shifts each arm's mean slightly (that's how it removes noise), so the arm difference isn't exactly unchanged; the pooled mean is.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 16b: Engine validation against ground truth](superpowers/plans/2026-12-03-pricing-prototype.md#task-16b-engine-validation-against-ground-truth) · [PR #19](https://github.com/igor-tregub/pricing-prototype/pull/19)
+
+Runs each experiment hundreds of times and scores the readout against the simulator's true effect: false positives, coverage, bias, power and CUPED.
+
+**D67. Predicted power uses the averages across runs**: mean arm size, mean control sd (winsorised GP, no CUPED) and mean true effect.
+- Why: the plan says "the run's n, the control arm's sd and the mean true effect"; these barely vary between runs, so one prediction per scenario is clearer.
+- If wrong: a predicted power slightly off; the detection band is ±10 pp.
+- Decided by: Claude.
+
+**D68. `make validate` passes when every band miss has a recorded explanation** in `KNOWN_DEVIATIONS`; an unexplained miss fails it.
+- Why: the plan says a miss is a finding to explain, not a failure to hide. This keeps the check strict for anything new.
+- If wrong: none; an entry can be removed once its cause is fixed.
+- Decided by: Claude.
+
+**D69. GP is not winsorised; the readout estimates it with CUPED on raw GP.** Volume, revenue and send rate are still winsorised.
+- Why: the Monte Carlo validation showed winsorising GP biased price effects toward zero by about 20% (−5.8 SE on +15 bps): a price change moves GP most on the largest transfers, and clipping them removed part of the gain. Without it the bias is within noise (−0.4 SE) and every scenario is within its band. CUPED already provides the variance reduction (CI about 23% narrower).
+- If wrong: CIs are about 11% wider than with winsorising, and one extreme customer can move a small test more. The report keeps a "Bias if GP were winsorised" column, so the trade-off stays visible.
+- Decided by: Owner, on Claude's recommendation (spec decision 16 updated to match).
+
+---
+
+## [Task 17: Experiments API](superpowers/plans/2026-12-03-pricing-prototype.md#task-17-experiments-api) · [PR #20](https://github.com/igor-tregub/pricing-prototype/pull/20)
+
+The HTTP API for experiments: drafts, validation, power, running, and the frozen readout.
+
+**D70. The list shows variant names and a `{arm: verdict}` map** (null for drafts); a deleted segment shows as "Deleted segment N".
+- Why: the plan lists the fields but not their shape; this is what a list page needs without loading every readout.
+- If wrong: Task 18 asks for a different shape; it's one function.
+- Decided by: Claude.
+
+**D71. The readout is served as the stored JSON, byte for byte**, from both `run` and `GET readout`; running a completed experiment is a 409, and asking for a draft's readout is a 404.
+- Why: Review Focus 5. Passing it back through the model could change it if the model changes later.
+- If wrong: none.
+- Decided by: Claude.
+
+**D72. The power endpoint applies the eligible share with a fixed sample** (seed 0) of the segment union.
+- Why: the real sample is drawn with the experiment's seed at run time, which doesn't exist yet when the PM is designing; a fixed sample keeps the suggestion stable while they edit.
+- If wrong: a slightly different sd than the run's own sample; negligible at the sizes that matter.
+- Decided by: Claude.
+
+---
+
+## [Task 18: Experiments UI (list, setup, readout)](superpowers/plans/2026-12-03-pricing-prototype.md#task-18-experiments-ui-list-setup-readout) · [PR #21](https://github.com/igor-tregub/pricing-prototype/pull/21)
+
+The experiment screens: the list, the six-step setup form, and the one-page readout. Milestone: demoable.
+
+**D73. The variant price table lists all 12 corridors**, not only those the chosen segments send on.
+- Why: no endpoint says which corridors a segment covers; the backend validation already warns when an override hits a corridor with no eligible customers.
+- If wrong: a longer table; a small endpoint could filter it later.
+- Decided by: Claude.
+
+**D74. Checks run as you type, and Run is disabled until they settle with no errors.** Simple problems (no name, no segment, shares that aren't percentages) are caught in the browser before calling the server; the Validate button re-checks on demand.
+- Why: the plan lists Validate and Run buttons; live checks mean the PM never runs into a 422 on Run.
+- If wrong: one extra request per pause in typing; none in practice.
+- Decided by: Claude.
+
+**D75. `/experiments/:id` is the readout and `/experiments/:id/edit` is the draft form**; each redirects to the other by status.
+- Why: a completed experiment is frozen, so its natural home is the readout; drafts have nothing to read out.
+- If wrong: a route rename.
+- Decided by: Claude.
+
+**D76. Daily charts plot per customer in each arm**, not totals.
+- Why: arms can have different sizes (e.g. 70/30), and totals would make the bigger arm look better.
+- If wrong: none; the totals are still in the readout data.
+- Decided by: Claude.
+
+---
+
+## [Task 19: Clustering engine](superpowers/plans/2026-12-03-pricing-prototype.md#task-19-clustering-engine) · [PR #22](https://github.com/igor-tregub/pricing-prototype/pull/22)
+
+k-prototypes over customer features, cluster profiles, a 2D map, and rules that turn a cluster into a live segment.
+
+**D77. Heavy-tailed numerics use a signed log**, sign(x) · log1p(|x|), before scaling.
+- Why: the plan says log1p, but 90-day GP can be negative and plain log1p fails below −1.
+- If wrong: none; for positive columns it is the same as log1p.
+- Decided by: Claude.
+
+**D78. Precision, recall and member count describe the rounded rules**, applied to the features, not the tree leaf they came from.
+- Why: the rules are what gets saved as the segment, so their own accuracy is what the PM needs to see.
+- If wrong: none.
+- Decided by: Claude.
+
+**D79. Rule clean-up:** an `eq` on a category drops any `ne` on the same attribute; repeated bounds keep the tightest; if no leaf predicts the cluster, the best-F1 leaf is used anyway.
+- Why: shorter rules that say the same thing; a tiny cluster still gets a proposal.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 20: Clustering API and screen](superpowers/plans/2026-12-03-pricing-prototype.md#task-20-clustering-api-and-screen) · [PR #23](https://github.com/igor-tregub/pricing-prototype/pull/23)
+
+The clustering screen: elbow, map, profile cards, and saving a cluster as a live rule-based segment.
+
+**D80. The elbow and each run are cached in memory per app**, keyed by k, seed and the database's identity (meta seed, size and today); a run's id is a hash of that key.
+- Why: the elbow takes about 30 s at 50k; re-opening the page shouldn't refit. A regenerated database gets fresh results automatically.
+- If wrong: a restart loses the cache and the PM waits once more; saving needs the run again (404 explains).
+- Decided by: Claude.
+
+**D81. Up to 8 cluster colours, and clusters are numbered from 1 on screen.**
+- Why: the k picker goes to 8 and the palette had 5, so colours would repeat. "Cluster 0" reads oddly to a PM.
+- If wrong: none; the API still uses 0-based ids.
+- Decided by: Claude.
+
+**D82. Cards name their section after their title** (`aria-labelledby`).
+- Why: screen readers can jump between named regions, and tests can find a card by its name.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 21: Market model settings and regeneration](superpowers/plans/2026-12-03-pricing-prototype.md#task-21-market-model-settings-and-regeneration) · [PR #24](https://github.com/igor-tregub/pricing-prototype/pull/24)
+
+The Market model page: versioned settings for how customers respond to price, and regenerating the data from a seed.
+
+**D83. Regenerating the data resets the market model to the defaults** (version 1), and the confirm dialog says so.
+- Why: the history is always generated with the default model, so the same seed gives the same data; the seed pipeline rebuilds the settings table with it.
+- If wrong: tuned settings must be entered again after a regenerate; history could instead be generated with the current settings, at the cost of "same seed, same data".
+- Decided by: Claude.
+
+**D84. The page's tighter bounds** (noise ≤ 1, baseline churn ≤ 0.02 a day, weekday factors ≥ 0) are checked by the API, and GET also returns the defaults for "Reset to defaults".
+- Why: the plan's bounds; the defaults come from the backend so the page can't drift from the model.
+- If wrong: none.
+- Decided by: Claude.
+
+**D85. The explainer shows live what a 10% rise, a 10% cut and +15 bps on UK→PL do** to the chance to send and the churn hazard.
+- Why: the formulas alone don't say whether a setting is reasonable; the open question since Task 15 is exactly how strong the churn response should be.
+- If wrong: none.
+- Decided by: Claude.
+
+---
+
+## [Task 22: Packaging, deploy and showcase docs](superpowers/plans/2026-12-03-pricing-prototype.md#task-22-packaging-deploy-and-showcase-docs) · [PR #25](https://github.com/igor-tregub/pricing-prototype/pull/25)
+
+One Docker image that serves the whole app, a Render blueprint, an end-to-end test, and the README for the showcase.
+
+**D86. The app seeds its own database on first start**, controlled by environment variables; it's on for the real app and off in tests.
+- Why: Render's free tier has no persistent disk, so every start must be able to build the data; locally, a fresh checkout works with `make dev` alone.
+- If wrong: none; an existing database is never reseeded.
+- Decided by: Claude.
+
+**D87. The demo keeps 50,000 customers on Render's free tier.**
+- Why: under a 512 MB cap the heaviest paths peak at 398 MB, so memory (the plan's test) fits.
+- If wrong: the free tier's small CPU makes cold starts and the elbow chart slow; `PRICING_N_CUSTOMERS=20000` in Render speeds them up.
+- Decided by: Claude.
+
+**D88. The README is neutral about who the prototype was built for**, and the screenshots come from a fresh container via an opt-in Playwright script.
+- Why: who the prototype was built for is the owner's to say publicly (see D89); reproducible screenshots can be retaken after UI changes.
+- If wrong: the owner adds a line of context.
+- Decided by: Claude.
+
+**D89. Personal context stays out of the public repo**: the PRD's opening is neutral, the private background notes are kept locally only (not in the repo), and the local folder path is gone from the docs.
+- Why: the repo is about to become public; it should read as a general pricing prototype.
+- If wrong: the notes can be added back; they are unchanged on the owner's disk. Earlier commits still contain them until the history is rewritten.
+- Decided by: Owner.

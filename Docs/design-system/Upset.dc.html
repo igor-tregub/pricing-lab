@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Segment overlap: UpSet chart</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D4ED8}a:hover{color:#1E40AF}
+</style>
+</helmet>
+<div style="width: 1280px; min-height: 1240px; box-sizing: border-box; padding: 64px; background: #F8FAFC; font-family: Inter, system-ui, sans-serif; color: #0F172A; display: flex; flex-direction: column; gap: 32px">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #334155">Components · src/components/VennOrUpset.tsx</div>
+<h1 style="margin: 0; font-size: 32px; line-height: 40px; font-weight: 700">Segment overlap: UpSet chart</h1>
+<p style="margin: 0; font-size: 15px; line-height: 22px; color: #334155; max-width: 860px">What the overlap view becomes with 4 or more segments. Each column is one exact combination: the dots below say which segments it is in, the bar above says how many customers. Columns are buttons; try it in Play.</p>
+</div>
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; box-shadow: 0 1px 2px rgba(15,23,42,0.06); padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Four segments</h2>
+<div role="group" aria-label="Sort combinations" style="display: inline-flex; border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden">
+<button type="button" aria-pressed="{{ bySizePressed }}" onClick="{{ sortSize }}" style="height: 36px; padding: 0 14px; border: 0; background: {{ sizeBg }}; color: {{ sizeFg }}; font: 600 13px/20px Inter, sans-serif; cursor: pointer">By size</button>
+<button type="button" aria-pressed="{{ byDegreePressed }}" onClick="{{ sortDegree }}" style="height: 36px; padding: 0 14px; border: 0; border-left: 1px solid #CBD5E1; background: {{ degreeBg }}; color: {{ degreeFg }}; font: 600 13px/20px Inter, sans-serif; cursor: pointer">By number of segments</button>
+</div>
+</div>
+
+<div style="display: flex; align-items: flex-start">
+
+<div style="width: 340px; flex-shrink: 0; display: flex; flex-direction: column">
+<div style="height: 240px; display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 16px 8px 0; box-sizing: border-box">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #334155">Customers in exactly this combination →</span>
+</div>
+<sc-for list="{{ sets }}" as="s" hint-placeholder-count="4">
+<div style="height: 44px; display: flex; align-items: center; gap: 10px">
+<div style="width: 190px; display: flex; align-items: center; justify-content: flex-end; gap: 8px">
+<span style="font-size: 13px; color: #334155; font-variant-numeric: tabular-nums">{{ s.total }}</span>
+<div style="width: {{ s.barW }}px; height: 16px; border-radius: 3px 0 0 3px; background: {{ s.color }}"></div>
+</div>
+<span style="font-size: 14px; font-weight: 600">{{ s.name }}</span>
+</div>
+</sc-for>
+<div style="height: 28px; display: flex; align-items: center; padding-left: 8px; font-size: 12px; color: #334155">← segment totals</div>
+</div>
+
+<div style="display: flex; gap: 4px">
+<sc-for list="{{ cols }}" as="c" hint-placeholder-count="11">
+<button type="button" aria-pressed="{{ c.pressed }}" aria-label="{{ c.aria }}" onClick="{{ c.pick }}" style="width: 52px; padding: 0; border: 2px solid {{ c.border }}; border-radius: 6px; background: {{ c.bg }}; cursor: pointer; display: flex; flex-direction: column; font-family: Inter, sans-serif">
+<div style="height: 238px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding-bottom: 6px; box-sizing: border-box">
+<span style="font-size: 11px; font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums">{{ c.short }}</span>
+<div style="width: 28px; height: {{ c.barH }}px; border-radius: 3px 3px 0 0; background: {{ c.barColor }}"></div>
+</div>
+<div style="position: relative; height: 176px; width: 48px">
+<div style="position: absolute; left: 23px; top: {{ c.lineTop }}px; width: 2px; height: {{ c.lineH }}px; background: #0F172A"></div>
+<sc-for list="{{ c.dots }}" as="d" hint-placeholder-count="4">
+<div style="position: absolute; left: 17px; top: {{ d.top }}px; width: 14px; height: 14px; border-radius: 999px; background: {{ d.fill }}"></div>
+</sc-for>
+</div>
+</button>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #334155; font-variant-numeric: tabular-nums; border-top: 1px solid #E2E8F0; padding-top: 12px"><span>In any segment: <strong style="color: #0F172A; font-weight: 600">33,710</strong> (67.4%) · 11 non-empty combinations of 15</span><span>In none: 16,290 of 50,000</span></div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #334155">Selected combination</span>
+<span style="font-size: 13px; color: #334155; font-variant-numeric: tabular-nums">{{ selShare }} of base</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px"><span style="font-size: 24px; line-height: 32px; font-weight: 700; font-variant-numeric: tabular-nums">{{ selCount }}</span><span style="font-size: 15px; font-weight: 600">{{ selTitle }}</span></div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; color: #334155">{{ selRule }}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; padding-top: 4px">
+<button type="button" style="height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid #CBD5E1; background: #FFFFFF; color: #0F172A; font: 600 14px/20px Inter, sans-serif">Save as segment</button>
+<button type="button" style="height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid #1D4ED8; background: #1D4ED8; color: #FFFFFF; font: 600 14px/20px Inter, sans-serif">Use in experiment</button>
+</div>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 17px; line-height: 24px; font-weight: 600">Rules</h2>
+<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 20px">
+<li><strong style="font-weight: 600">4+ segments.</strong> Same component and same click-to-select as the Venn; it switches by segment count.</li>
+<li><strong style="font-weight: 600">Exact combinations.</strong> Each customer is in one column only, so columns add up to "in any segment".</li>
+<li><strong style="font-weight: 600">Hide empty combinations</strong> but report how many exist ("11 of 15"). Show at most 20 columns; the rest go under "Other".</li>
+<li><strong style="font-weight: 600">Colour only on segment totals.</strong> Columns stay ink; the selected one turns primary blue.</li>
+<li><strong style="font-weight: 600">Default sort by size;</strong> "by number of segments" groups singles, pairs, then triples.</li>
+<li><strong style="font-weight: 600">Accessible:</strong> each column is a button labelled like "UK senders and New customers only: 4,210 customers".</li>
+</ul>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1240}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { picked: 'bd', sort: 'size' };
+}
+renderVals() {
+const base = 50000;
+const sets = [
+{ key: 'a', name: 'High-value repeat', color: '#1D4ED8' },
+{ key: 'b', name: 'UK senders', color: '#EA580C' },
+{ key: 'c', name: 'Lapsing 60d+', color: '#0F766E' },
+{ key: 'd', name: 'New customers', color: '#7C3AED' }
+];
+const combos = [
+{ key: 'b', n: 10980 }, { key: 'bd', n: 4210 }, { key: 'ab', n: 4620 },
+{ key: 'd', n: 3940 }, { key: 'a', n: 3050 }, { key: 'c', n: 2860 },
+{ key: 'bc', n: 2010 }, { key: 'abc', n: 790 }, { key: 'ac', n: 760 },
+{ key: 'bcd', n: 310 }, { key: 'cd', n: 180 }
+];
+const fmt = (v) => v.toLocaleString('en-GB');
+const short = (v) => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(v);
+const totals = sets.map((s) => combos.filter((c) => c.key.indexOf(s.key) >= 0).reduce((t, c) => t + c.n, 0));
+const maxTotal = Math.max.apply(null, totals);
+const maxN = Math.max.apply(null, combos.map((c) => c.n));
+const sorted = combos.slice().sort((x, y) => this.state.sort === 'degree'
+? (x.key.length - y.key.length) || (y.n - x.n)
+: y.n - x.n);
+const describe = (k) => {
+const ins = sets.filter((s) => k.indexOf(s.key) >= 0).map((s) => s.name);
+const outs = sets.filter((s) => k.indexOf(s.key) < 0).map((s) => s.name);
+const title = ins.length === 1 ? ins[0] + ' only' : ins.join(' and ') + ' only';
+const rule = ins.join(' AND ') + (outs.length ? ' AND NOT ' + outs.join(' AND NOT ') : '');
+return { title: title, rule: rule };
+};
+const picked = this.state.picked;
+const cols = sorted.map((c) => {
+const idx = sets.map((s, i) => c.key.indexOf(s.key) >= 0 ? i : -1).filter((i) => i >= 0);
+const first = idx[0], last = idx[idx.length - 1];
+const sel = c.key === picked;
+const d = describe(c.key);
+return {
+short: short(c.n),
+barH: Math.max(4, Math.round(c.n / maxN * 190)),
+barColor: sel ? '#1D4ED8' : '#334155',
+bg: sel ? '#EFF6FF' : 'transparent',
+border: sel ? '#1D4ED8' : 'transparent',
+pressed: sel ? 'true' : 'false',
+aria: d.title + ': ' + fmt(c.n) + ' customers',
+lineTop: first * 44 + 22,
+lineH: (last - first) * 44,
+dots: sets.map((s, i) => ({ top: i * 44 + 15, fill: idx.indexOf(i) >= 0 ? '#0F172A' : '#E2E8F0' })),
+pick: () => this.setState({ picked: c.key })
+};
+});
+const selCombo = combos.find((c) => c.key === picked) || combos[0];
+const selD = describe(selCombo.key);
+const bySize = this.state.sort !== 'degree';
+return {
+sets: sets.map((s, i) => ({ name: s.name, color: s.color, total: fmt(totals[i]), barW: Math.round(totals[i] / maxTotal * 120) })),
+cols: cols,
+selCount: fmt(selCombo.n),
+selTitle: selD.title,
+selRule: selD.rule,
+selShare: (selCombo.n / base * 100).toFixed(1) + '%',
+bySizePressed: bySize ? 'true' : 'false',
+byDegreePressed: bySize ? 'false' : 'true',
+sizeBg: bySize ? '#0F172A' : '#FFFFFF',
+sizeFg: bySize ? '#FFFFFF' : '#0F172A',
+degreeBg: bySize ? '#FFFFFF' : '#0F172A',
+degreeFg: bySize ? '#0F172A' : '#FFFFFF',
+sortSize: () => this.setState({ sort: 'size' }),
+sortDegree: () => this.setState({ sort: 'degree' })
+};
+}
+}
+</script>
+</body>
+</html>

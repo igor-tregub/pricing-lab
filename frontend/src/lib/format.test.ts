@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import {
+  bps,
+  decimal,
+  numInterval,
+  ppInterval,
+  signedNumber,
+  compactMoney,
+  count,
+  effect,
+  interval,
+  money,
+  pct,
+  pp,
+  signedBps,
+  signedMoney,
+  wholePct,
+} from './format'
+
+const MINUS = '−'
+
+describe('format', () => {
+  it('bps', () => {
+    expect(bps(45)).toBe('45 bps')
+  })
+
+  it('signedBps uses + and the U+2212 minus', () => {
+    expect(signedBps(15)).toBe('+15 bps')
+    expect(signedBps(-25)).toBe(`${MINUS}25 bps`)
+  })
+
+  it('money', () => {
+    expect(money(1.99)).toBe('€1.99')
+  })
+
+  it('signedMoney', () => {
+    expect(signedMoney(0.21)).toBe('+€0.21')
+    expect(signedMoney(-0.21)).toBe(`${MINUS}€0.21`)
+  })
+
+  it('effect shows absolute and relative change', () => {
+    expect(effect(0.21, 0.061)).toBe('+€0.21 (+6.1%)')
+  })
+
+  it('interval', () => {
+    expect(interval(0.05, 0.37)).toBe('[+€0.05, +€0.37]')
+    expect(interval(-0.41, 0.37)).toBe(`[${MINUS}€0.41, +€0.37]`)
+  })
+
+  it('pct and pp', () => {
+    expect(pct(0.314)).toBe('31.4%')
+    expect(pp(-0.005)).toBe(`${MINUS}0.5 pp`)
+  })
+
+  it('count', () => {
+    expect(count(50000)).toBe('50,000')
+  })
+
+  it('compactMoney', () => {
+    expect(compactMoney(412000)).toBe('€412k')
+    expect(compactMoney(2_910_000)).toBe('€2.91m')
+  })
+
+  it('compactMoney falls back to money below €10,000', () => {
+    expect(compactMoney(9999.5)).toBe('€9,999.50')
+  })
+
+  it('a value that rounds to zero carries no sign', () => {
+    expect(signedMoney(-0.001)).toBe('€0.00')
+  })
+})
+
+describe('corridor', () => {
+  it('shows a corridor id with an arrow', async () => {
+    const { corridor } = await import('./format')
+    expect(corridor('UK-PL')).toBe('UK→PL')
+  })
+})
+
+describe('day', () => {
+  it('formats an ISO date', async () => {
+    const { day } = await import('./format')
+    expect(day('2026-11-30')).toBe('30 Nov 2026')
+  })
+})
+
+describe('experiment formats', () => {
+  it('signedNumber', () => {
+    expect(signedNumber(0.523)).toBe('+0.52')
+    expect(signedNumber(-1.5, 1)).toBe('−1.5')
+    expect(signedNumber(0.001)).toBe('0.00')
+  })
+  it('wholePct', () => {
+    expect(wholePct(0.923)).toBe('92%')
+    expect(wholePct(0.005)).toBe('1%')
+  })
+  it('decimal', () => {
+    expect(decimal(1.234)).toBe('1.23')
+    expect(decimal(-0.5, 1)).toBe('−0.5')
+  })
+  it('ppInterval and numInterval', () => {
+    expect(ppInterval(-0.005, 0.012)).toBe('[−0.5 pp, +1.2 pp]')
+    expect(numInterval(-0.25, 0.1)).toBe('[−0.25, +0.10]')
+  })
+})

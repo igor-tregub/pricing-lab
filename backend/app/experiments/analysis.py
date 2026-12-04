@@ -1,0 +1,136 @@
+"""Statistics for the readout: per-customer metrics, winsorising, CUPED, bootstrap CIs and the verdict."""
+
+from collections.abc import Collection
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+from pydantic import BaseModel
+
+from app.experiments.models import DecisionRule
+from app.pricing.economics import BPS
+
+Verdict = Literal["scale", "hold", "stop", "unclear"]
+GUARDRAILS = ("send_rate", "churn")
+SEND_RATE_DAYS = 30  # send rate = transfers per customer per 30 days
+BOOT_CHUNK = 200
+
+
+class Estimate(BaseModel):
+    """Treatment minus control, absolute and relative to control, with 95% percentile-bootstrap CIs."""
+
+    diff: float
+    rel: float
+    ci_low: float
+    ci_high: float
+    rel_ci_low: float
+    rel_ci_high: float
+
+
+def per_customer_metrics(
+    assignment: pd.DataFrame, sim: pd.DataFrame, churn: pd.DataFrame, pre: pd.DataFrame, days: int
+) -> pd.DataFrame:
+    """One row per assigned customer: totals over the run and over the pre-period (the D days before it).
+
+    Customers with no activity get 0 (Review Focus 3); nobody is dropped. `send_rate` and `send_rate_pre`
+    are transfers per `SEND_RATE_DAYS` days.
+    """
+    s = sim.assign(revenue=sim["fee_eur"] + sim["amount"] * sim["fx_margin_bps"] / BPS)
+    post = s.groupby("customer_id").agg(
+        gp=("gp_eur", "sum"), transfers=("gp_eur", "size"), volume=("amount", "sum"), revenue=("revenue", "sum")
+    )
+    before = pre.groupby("customer_id").agg(
+        gp_pre=("gp_eur", "sum"), transfers_pre=("gp_eur", "size"), volume_pre=("amount", "sum"), revenue_pre=("revenue", "sum")
+    )
+    m = assignment[["customer_id", "arm"]].set_index("customer_id").join(post).join(before).fillna(0)
+    m["sent_any"] = (m["transfers"] > 0).astype(int)
+    m["sent_any_pre"] = (m["transfers_pre"] > 0).astype(int)
+    m["churned"] = m.index.isin(churn["customer_id"]).astype(int)
+    m["send_rate"] = m["transfers"] * SEND_RATE_DAYS / days
+    m["send_rate_pre"] = m["transfers_pre"] * SEND_RATE_DAYS / days
+    for col in ("transfers", "transfers_pre"):
+        m[col] = m[col].astype(int)
+    cols = ["arm", "gp", "transfers", "volume", "revenue", "sent_any", "churned", "send_rate"]
+    cols += ["gp_pre", "transfers_pre", "volume_pre", "revenue_pre", "sent_any_pre", "send_rate_pre"]
+    return m[cols].reset_index()
+
+
+def winsorize(x: np.ndarray, upper_q: float = 0.995) -> np.ndarray:
+    """Clip values above the `upper_q` quantile (heavy right tail of amounts and GP)."""
+    x = np.asarray(x, dtype=float)
+    if x.size == 0:
+        return x
+    return np.minimum(x, np.quantile(x, upper_q))
+
+
+def cuped(y: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """y − θ(x − mean x), θ = cov(x, y)/var(x) over all arms pooled; θ = 0 when var(x) = 0 (Review Focus 2).
+
+    The pooled mean of y is unchanged; with randomised arms the difference between arms stays unbiased.
+    """
+    y = np.asarray(y, dtype=float)
+    x = np.asarray(x, dtype=float)
+    var = x.var()
+    if y.size < 2 or var == 0:
+        return y.copy()
+    theta = np.mean((x - x.mean()) * (y - y.mean())) / var
+    return y - theta * (x - x.mean())
+
+
+def _rel(diff: np.ndarray | float, base: np.ndarray | float) -> np.ndarray:
+    base = np.asarray(base, dtype=float)
+    return np.where(base != 0, np.asarray(diff, dtype=float) / np.where(base != 0, base, 1), 0.0)
+
+
+def _boot_means(x: np.ndarray, n_boot: int, rng: np.random.Generator) -> np.ndarray:
+    out = np.empty(n_boot)
+    for start in range(0, n_boot, BOOT_CHUNK):
+        k = min(BOOT_CHUNK, n_boot - start)
+        out[start : start + k] = x[rng.integers(0, x.size, size=(k, x.size))].mean(axis=1)
+    return out
+
+
+def bootstrap_diff(y_t: np.ndarray, y_c: np.ndarray, n_boot: int = 2000, seed: int = 0) -> Estimate:
+    """Mean difference with a 95% percentile bootstrap CI, each arm resampled on its own."""
+    t = np.asarray(y_t, dtype=float)
+    c = np.asarray(y_c, dtype=float)
+    diff = float(t.mean() - c.mean())
+    rel = float(_rel(diff, c.mean()))
+    if np.ptp(t) == 0 and np.ptp(c) == 0:  # constant inputs: nothing to resample (Review Focus 2)
+        return Estimate(diff=diff, rel=rel, ci_low=diff, ci_high=diff, rel_ci_low=rel, rel_ci_high=rel)
+    rng = np.random.default_rng(seed)
+    mt, mc = _boot_means(t, n_boot, rng), _boot_means(c, n_boot, rng)
+    d = mt - mc
+    r = _rel(d, mc)
+    lo, hi = np.quantile(d, [0.025, 0.975])
+    rlo, rhi = np.quantile(r, [0.025, 0.975])
+    return Estimate(diff=diff, rel=rel, ci_low=float(lo), ci_high=float(hi), rel_ci_low=float(rlo), rel_ci_high=float(rhi))
+
+
+def verdict(
+    gp: Estimate,
+    churn: Estimate,
+    send: Estimate,
+    rule: DecisionRule,
+    baseline_gp: float,
+    guardrails: Collection[str] = GUARDRAILS,
+) -> Verdict:
+    """The pre-registered decision rule, in order: stop, scale, hold, unclear.
+
+    Only the guardrails pre-registered in `guardrails` can stop a test.
+    """
+    mde = rule.mde_rel or 0.0
+    churn_breach = (
+        "churn" in guardrails and churn.diff > rule.max_churn_increase_pp / 100 and churn.ci_low > 0
+    )
+    send_breach = (
+        "send_rate" in guardrails and -send.rel > rule.max_send_rate_drop_rel and send.ci_high < 0
+    )
+    if gp.ci_high < 0 or churn_breach or send_breach:
+        return "stop"
+    if gp.ci_low > 0 and gp.rel >= mde:
+        return "scale"
+    band = mde * abs(baseline_gp)
+    if -band <= gp.ci_low and gp.ci_high <= band:
+        return "hold"
+    return "unclear"
