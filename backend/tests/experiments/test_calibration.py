@@ -1,6 +1,8 @@
 import json
 import math
 
+import numpy as np
+
 import pytest
 
 from app.db import connect
@@ -107,3 +109,13 @@ def test_no_known_deviations_left():
 def test_rows_carry_the_winsorised_comparison(up):
     assert all(math.isfinite(r.estimate_winsorised) for r in up.rows)
     assert math.isfinite(up.summary.bias_winsorised_in_se)
+
+
+def test_predicted_power_uses_cuped(up):
+    """Decision 24/29: the prediction plans with sd × √(1 − ρ²), so it is at least the plain prediction."""
+    s = up.summary
+    assert 0 < s.rho < 1
+    assert s.predicted_power_plain is not None and s.predicted_power >= s.predicted_power_plain
+    n = int(np.mean([r.n_per_arm for r in up.rows]))
+    sd = float(np.mean([r.sd_control for r in up.rows]))
+    assert s.predicted_power == pytest.approx(power_at(n, sd * np.sqrt(1 - s.rho**2), s.mean_true_effect))

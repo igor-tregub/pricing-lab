@@ -26,6 +26,7 @@ const PRICES: PriceRow[] = [
 ]
 const POWER: PowerSuggestion = {
   duration_days: 28, required_per_arm: 9000, available_per_arm: 14000, baseline_gp_per_customer: 5, sd: 12, underpowered: false,
+  rho: 0.6, variance_reduction: 0.36, sd_cuped: 9.6, duration_days_plain: 42, required_per_arm_plain: 14063,
 }
 
 function setup(issues: { field: string; message: string; severity: 'error' | 'warning' }[]) {
@@ -63,6 +64,15 @@ describe('ExperimentEdit', () => {
 
     await user.selectOptions(screen.getByLabelText('Duration'), '21')
     expect(await screen.findByText('Underpowered.')).toBeInTheDocument()
+  })
+
+  it('shows the CUPED plan next to the plain one', async () => {
+    setup([])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('checkbox', { name: /UK all/ }))
+    await user.type(screen.getByLabelText('Minimum detectable effect'), '5')
+    expect(await screen.findByText(/Suggested: 28 days with CUPED \(variance −36%\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Without CUPED: 42 days/)).toBeInTheDocument()
   })
 
   it('keeps Run disabled while validation returns an error', async () => {

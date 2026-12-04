@@ -446,3 +446,17 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Deviations:** none; see D93–D94.
 - **Open issues:** assignment is deterministic, so the split check can't fail in this app today; its failure path is covered by unit and page tests.
 - **Next:** Task 24, CUPED-aware power. First step: `git switch -c task-24-cuped-power` from an up-to-date `main`.
+
+## Task 24: CUPED-aware power (2026-12-04)
+
+- **Branch / PR:** `task-24-cuped-power`, PR_LINK
+- **Built:**
+  - `app/experiments/power.py`: `cuped_rho` (correlation of GP per customer between two back-to-back windows of history); `suggest_duration` plans with `sd × √(1 − ρ²)` and also returns `rho`, `variance_reduction`, `sd_cuped`, `duration_days_plain`, `required_per_arm_plain`.
+  - Experiment form: "Suggested: N days with CUPED (variance −X%) … Without CUPED: M days."
+  - `calibration.py`: predicted power uses the CUPED sd; the Increase band is now ±10 pp; the report shows both predictions and ρ.
+- **Tests:** backend 234 passed (5 new); frontend 51 passed (1 new); build clean. `make validate`: all scenarios within their bands; ρ = 0.63; Increase detection 34.5% vs 40.2% predicted with CUPED (26.3% plain); Cut 100% vs 98.3%.
+- **On your database ("UK all", 50/50):** MDE 5%: 21 days with CUPED (variance −35%) vs 77 without; MDE 10%: 7 days either way; MDE 3%: not reachable within 84 days either way (18,084 per arm needed with CUPED, 14,189 available).
+- **Deviations:** see D95–D97.
+- **Open issues:** none.
+- **Next:** Task 25, Churn-aware annualised impact. First step: `git switch -c task-25-annual-impact` from an up-to-date `main`.
+

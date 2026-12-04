@@ -646,3 +646,22 @@ A "Trust checks" card on every new readout: a sample ratio check and a pre-perio
 - If wrong: with three variants and two metrics, one of six rows may show a difference by chance; the card says so.
 - Decided by: Claude.
 
+## [Task 24: CUPED-aware power](superpowers/plans/2026-12-03-pricing-prototype.md#task-24-cuped-aware-power) · PR to follow
+
+The power calculator plans with the CUPED variance and shows the plain plan next to it (decision 24).
+
+**D95. ρ is estimated separately for each candidate duration D**, from the two D-day windows of history that end today.
+- Why: the readout's CUPED covariate is the D days before the test, so the windows match what the readout will use; ρ varies with D (on "UK all": 0.36 at 7 days, 0.73 at 84).
+- If wrong: a history window can be unusual (December, payday timing) and overstate ρ; the plain duration is shown for comparison.
+- Decided by: Claude.
+
+**D96. `required_per_arm_plain` is reported at the suggested duration, and `duration_days_plain` is the shortest duration that would be enough without CUPED** (None when none up to 84 days is).
+- Why: the first shows the saving at the same duration; the second gives the form its "Without CUPED: M days".
+- If wrong: none; both come from the same loop.
+- Decided by: Claude.
+
+**D97. The new `PowerSuggestion` fields have defaults**, so readouts stored before this task (which embed the suggestion) still load.
+- Why: stored readouts are never recomputed (decision 16).
+- If wrong: none.
+- Decided by: Claude.
+
