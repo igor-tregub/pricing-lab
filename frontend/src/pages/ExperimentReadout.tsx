@@ -4,12 +4,13 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api/client'
-import type { Estimate, Experiment, MetricKey, Readout, Segment, TrustChecks, Verdict } from '../api/types'
+import type { AnnualImpact, Estimate, Experiment, MetricKey, Readout, Segment, TrustChecks, Verdict } from '../api/types'
 import { MetricCI, type MetricUnit } from '../components/MetricCI'
 import { VerdictBadge } from '../components/VerdictBadge'
 import { Alert, Badge, Button, Card, PageHeader, Stat } from '../components/ui'
 import {
   ciLevel,
+  compactInterval,
   compactMoney,
   corridor,
   count,
@@ -100,6 +101,29 @@ function Exploratory() {
 
 const TH = 'label px-3 py-2 text-left'
 const TD = 'px-3 py-2'
+
+/** The 12-month impact: a range between the two churn scenarios (decision 31), or one figure for older readouts. */
+function AnnualStat({ a }: { a: AnnualImpact }) {
+  const level = ciLevel(a.per_customer.level)
+  const lasting = `${compactMoney(a.total_eur)} ${compactInterval(a.total_ci_low, a.total_ci_high)}`
+  const who = `If rolled out to all ${count(a.population)} customers in the segments.`
+  if (a.total_eur_fading == null || a.total_fading_ci_low == null || a.total_fading_ci_high == null) {
+    return <Stat label="12-month GP impact" value={compactMoney(a.total_eur)} note={`${level} ${compactInterval(a.total_ci_low, a.total_ci_high)}. ${who}`} />
+  }
+  const [lo, hi] = [a.total_eur, a.total_eur_fading].sort((x, y) => x - y)
+  const fading = `${compactMoney(a.total_eur_fading)} ${compactInterval(a.total_fading_ci_low, a.total_fading_ci_high)}`
+  return (
+    <Stat
+      label="12-month GP impact"
+      value={
+        <span aria-label={`${compactMoney(lo)} to ${compactMoney(hi)}`}>
+          <span className="whitespace-nowrap">{compactMoney(lo)}</span> to <span className="whitespace-nowrap">{compactMoney(hi)}</span>
+        </span>
+      }
+      note={`If the churn changes last all year: ${lasting}. If they fade within 3 months: ${fading}. ${level}s. ${who}`}
+    />
+  )
+}
 
 function TrustCard({ trust, nByArm }: { trust: TrustChecks; nByArm: Record<string, number> }) {
   const arms = Object.keys(trust.srm.expected_by_arm)
@@ -194,6 +218,16 @@ export default function ExperimentReadout() {
   const r = exp.data.readout
   const rule = spec.prereg.decision_rule
   const names = new Map(segments.data?.map((s) => [s.segment_id, s.name]))
+  const hasAnnualTruth = Object.keys(r.ground_truth.true_annual_effect_per_customer ?? {}).length > 0
+  const annualByArm = new Map(
+    r.variants.map((v) => {
+      const a = v.annual_impact
+      if (!a) return [v.arm, null]
+      if (a.per_customer_fading == null) return [v.arm, signedMoney(a.per_customer.diff)]
+      const [lo, hi] = [a.per_customer.diff, a.per_customer_fading.diff].sort((x, y) => x - y)
+      return [v.arm, `${signedMoney(lo)} to ${signedMoney(hi)}`]
+    }),
+  )
   const priceSummary = (overrides: Experiment['spec']['variants'][number]['overrides']) =>
     overrides.length === 0
       ? 'Same as control'
@@ -279,17 +313,26 @@ export default function ExperimentReadout() {
         <Card key={v.arm} title={<span className="flex items-center gap-3">Variant {v.arm} vs control <VerdictBadge verdict={v.verdict} untrusted={r.trust ? !r.trust.srm.ok : false} /></span>}>
           <p className="text-body text-ink-muted">{VERDICT_TEXT[v.verdict]}</p>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-6">
-            <Stat
-              label="Annualised GP impact"
-              value={compactMoney(v.annualised_gp_impact_eur)}
-              note="If rolled out to every eligible customer in the segments, at this effect."
-            />
+            {v.annual_impact ? (
+              <AnnualStat a={v.annual_impact} />
+            ) : (
+              <Stat
+                label="Annualised GP impact"
+                value={compactMoney(v.annualised_gp_impact_eur)}
+                note="If rolled out to every eligible customer in the segments, at this effect."
+              />
+            )}
             <Stat
               label="GP per customer"
               value={effect(v.metrics.gp_per_customer.diff, v.metrics.gp_per_customer.rel)}
               note={`Control: ${money(r.baseline_gp_per_customer)} over ${r.duration_days} days`}
             />
           </div>
+          {v.annual_impact && (
+            <p className="text-small text-ink-muted">
+              The 12-month range is projected from the test, with lost customers staying lost. {v.annual_impact.assumptions.join(' ')}
+            </p>
+          )}
           <div>
             {METRICS.map((m) => (
               <MetricCI key={m.key} label={m.label} estimate={v.metrics[m.key]} unit={m.unit} higherIsBetter={m.higherIsBetter} />
@@ -427,6 +470,7 @@ export default function ExperimentReadout() {
           <>
             <p className="text-control text-ink-muted">
               True effect = each variant customer's simulated GP minus their GP at the old price, same luck. A real test never sees this.
+              The 12-month columns are per customer: the projection against the same customers simulated for a year.
             </p>
             <div className="overflow-x-auto rounded-control border border-line">
               <table className="w-full text-body">
@@ -437,6 +481,8 @@ export default function ExperimentReadout() {
                     <th className={`${TH} text-right`}>{ciLevel(r.variants[0]?.metrics.gp_per_customer.level)}</th>
                     <th className={`${TH} text-right`}>True GP effect</th>
                     <th className={`${TH} text-right`}>CI contains the truth</th>
+                    {hasAnnualTruth && <th className={`${TH} text-right`}>Estimated 12-month effect</th>}
+                    {hasAnnualTruth && <th className={`${TH} text-right`}>True 12-month effect</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -449,6 +495,18 @@ export default function ExperimentReadout() {
                       <td className={`${TD} text-right`}>
                         {t.covered ? <Badge tone="success">Yes</Badge> : <Badge tone="danger">No</Badge>}
                       </td>
+                      {hasAnnualTruth && (
+                        <td className={`${TD} text-right`}>
+                          {annualByArm.get(arm) ?? '–'}
+                        </td>
+                      )}
+                      {hasAnnualTruth && (
+                        <td className={`${TD} text-right font-semibold`}>
+                          {r.ground_truth.true_annual_effect_per_customer?.[arm] != null
+                            ? signedMoney(r.ground_truth.true_annual_effect_per_customer[arm])
+                            : '–'}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

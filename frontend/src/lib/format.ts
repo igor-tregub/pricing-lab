@@ -80,13 +80,22 @@ export function count(x: number): string {
   return `${signOf(r, false)}${intFmt.format(Math.abs(r))}`
 }
 
-/** 412000 → "€412k", 2910000 → "€2.91m"; below €10,000 it is plain money. */
-export function compactMoney(x: number): string {
+function compact(x: number, signed: boolean): string {
   const a = Math.abs(x)
-  if (a < 10_000) return money(x)
+  if (a < 10_000) return euros(x, signed)
   const [value, unit] = a >= 1_000_000 ? [a / 1_000_000, 'm'] : [a / 1_000, 'k']
   const shown = Number(value.toPrecision(3))
-  return `${x < 0 ? MINUS : ''}€${shown}${unit}`
+  return `${x < 0 ? MINUS : signed ? '+' : ''}€${shown}${unit}`
+}
+
+/** 412000 → "€412k", 2910000 → "€2.91m"; below €10,000 it is plain money. */
+export function compactMoney(x: number): string {
+  return compact(x, false)
+}
+
+/** Confidence interval in compact euros: (−12300, 450000) → "[−€12.3k, +€450k]" */
+export function compactInterval(lo: number, hi: number): string {
+  return `[${compact(lo, true)}, ${compact(hi, true)}]`
 }
 
 /** Corridor id for display: "UK-PL" → "UK→PL" */

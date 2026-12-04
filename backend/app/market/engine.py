@@ -52,6 +52,15 @@ class SimResult:
     churn_date: np.ndarray  # datetime64[D] per customer; NaT unless the customer churned during this run
 
 
+@dataclass
+class TotalsResult:
+    """Per-customer totals of a run, aligned with the population (decision 26): memory O(customers)."""
+
+    transfers: np.ndarray  # int, transfers per customer
+    amount: np.ndarray  # float, total amount sent per customer
+    churn_date: np.ndarray  # datetime64[D] per customer; NaT unless the customer churned during this run
+
+
 def seasonality(dates: np.ndarray, p: MarketParams) -> np.ndarray:
     """Send-rate multiplier for each date: weekday × payday × December."""
     d = np.asarray(dates, dtype="datetime64[D]")
@@ -80,6 +89,33 @@ def simulate_days(
     rng: np.random.Generator,
 ) -> SimResult:
     """Simulate `days` days from `start` for every customer, under a per-customer relative price change."""
+    return _simulate(pop, start, days, rel_change, p, rng, keep_transfers=True)
+
+
+def simulate_totals(
+    pop: Population,
+    start: date,
+    days: int,
+    rel_change: np.ndarray,
+    p: MarketParams,
+    rng: np.random.Generator,
+) -> TotalsResult:
+    """`simulate_days` without keeping each transfer: per-customer transfers, amount and churn date.
+
+    The random draws are the same, in the same order, so the totals equal `simulate_days` summed per customer.
+    """
+    return _simulate(pop, start, days, rel_change, p, rng, keep_transfers=False)
+
+
+def _simulate(
+    pop: Population,
+    start: date,
+    days: int,
+    rel_change: np.ndarray,
+    p: MarketParams,
+    rng: np.random.Generator,
+    keep_transfers: bool,
+) -> SimResult | TotalsResult:
     n = len(pop.customer_id)
     start_d = np.datetime64(start, "D")
     dates = start_d + np.arange(days).astype("timedelta64[D]")
@@ -98,6 +134,8 @@ def simulate_days(
     churn_date = np.full(n, np.datetime64("NaT", "D"))
     active_from = np.asarray(pop.active_from, dtype="datetime64[D]")
 
+    total_n = np.zeros(n, dtype=np.int64)
+    total_amount = np.zeros(n)
     out_ids: list[np.ndarray] = []
     out_days: list[np.ndarray] = []
     out_amounts: list[np.ndarray] = []
@@ -119,9 +157,17 @@ def simulate_days(
         idx = np.flatnonzero(sends)
         if idx.size:
             amount = np.exp(pop.amount_mu[idx] + pop.amount_sigma[idx] * amount_z[idx])
-            out_ids.append(pop.customer_id[idx])
-            out_days.append(np.full(idx.size, dates[k]))
-            out_amounts.append(np.clip(np.round(amount, 2), AMOUNT_MIN, AMOUNT_MAX))
+            amount = np.clip(np.round(amount, 2), AMOUNT_MIN, AMOUNT_MAX)
+            if keep_transfers:
+                out_ids.append(pop.customer_id[idx])
+                out_days.append(np.full(idx.size, dates[k]))
+                out_amounts.append(amount)
+            else:
+                total_n[idx] += 1  # idx has each customer at most once a day
+                total_amount[idx] += amount
+
+    if not keep_transfers:
+        return TotalsResult(transfers=total_n, amount=total_amount, churn_date=churn_date)
 
     transfers = pd.DataFrame(
         {

@@ -119,3 +119,14 @@ def test_predicted_power_uses_cuped(up):
     n = int(np.mean([r.n_per_arm for r in up.rows]))
     sd = float(np.mean([r.sd_control for r in up.rows]))
     assert s.predicted_power == pytest.approx(power_at(n, sd * np.sqrt(1 - s.rho**2), s.mean_true_effect))
+
+
+def test_annual_projection_is_scored(conn, up):
+    """Decision 29: each run's 12-month CI is checked against the true 12-month effect."""
+    for r in up.rows:
+        assert r.annual_ci_low <= r.annual_estimate <= r.annual_ci_high
+    assert 0 <= up.summary.annual_coverage <= up.summary.annual_range_coverage <= 1
+    for r in up.rows:
+        assert r.annual_fading_ci_low <= r.annual_fading_estimate <= r.annual_fading_ci_high
+    aa = run_scenario(conn, AA, runs=2, n_boot=200)
+    assert all(r.annual_truth == 0 for r in aa.rows)

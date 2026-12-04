@@ -23,6 +23,7 @@ from app.db import connect
 from app.experiments.analysis import Verdict, bootstrap_diff, cuped, per_customer_metrics, verdict, winsorize
 from app.experiments.models import CONTROL, DecisionRule, ExperimentSpec, PriceOverride, Variant
 from app.experiments.power import cuped_rho, power_at
+from app.experiments.projection import project_annual
 from app.experiments.runner import run_experiment
 from app.market.params import get_market_params
 from app.segments.rules import Rule
@@ -77,6 +78,13 @@ class RunRow(BaseModel):
     estimate_winsorised: float  # CUPED on GP winsorised at 99.5% (the method D69 dropped), for comparison
     n_per_arm: int  # the smaller arm
     sd_control: float  # sd of control GP per customer (no CUPED)
+    annual_estimate: float  # 12-month projection, churn change lasting, variant − control per customer (decision 25)
+    annual_ci_low: float
+    annual_ci_high: float
+    annual_fading_estimate: float  # the same with the churn difference fading over 3 months (decision 31)
+    annual_fading_ci_low: float
+    annual_fading_ci_high: float
+    annual_truth: float  # the same customers simulated for 365 days, variant − old price (decision 26)
 
 
 class Summary(BaseModel):
@@ -87,6 +95,12 @@ class Summary(BaseModel):
     predicted_power: float | None  # with the CUPED sd, sd × √(1 − ρ²) (decision 24)
     predicted_power_plain: float | None  # with the plain sd, for comparison
     rho: float  # cuped_rho of the scenario's customers over its duration, from history
+    annual_coverage: float  # share of runs whose lasting-churn 12-month CI contains the true 12-month effect
+    annual_range_coverage: float  # the same for the range spanned by both scenarios' CIs (decision 31)
+    annual_between: float  # share of runs whose truth lies between the two scenarios' point estimates
+    mean_annual_fading: float
+    mean_annual_estimate: float
+    mean_annual_truth: float
     mean_true_effect: float
     mean_true_transfer_effect: float
     bias: float
@@ -128,7 +142,10 @@ def _one_run(conn: duckdb.DuckDBPyConnection, s: Scenario, segment_id: int, seed
     )
     run = run_experiment(conn, spec)
     m = per_customer_metrics(run.assignment, run.sim, run.churn, run.pre, s.duration_days)
+    m = m.merge(run.active_days.rename_axis("customer_id").reset_index(), on="customer_id", how="left")
     pair = m[m["arm"].isin([CONTROL, s.variant.name])]
+    projection = project_annual(pair, s.variant.name, s.duration_days, n_boot=n_boot, seed=seed + 4, season=run.season_factor)
+    annual, fading = projection.per_customer, projection.per_customer_fading
     t = (pair["arm"] == s.variant.name).to_numpy()
 
     gp = pair["gp"].to_numpy(dtype=float)
@@ -160,6 +177,13 @@ def _one_run(conn: duckdb.DuckDBPyConnection, s: Scenario, segment_id: int, seed
         estimate_winsorised=float(np.mean(wins[t]) - np.mean(wins[~t])),
         n_per_arm=int(min(t.sum(), (~t).sum())),
         sd_control=float(gp[~t].std(ddof=1)),
+        annual_estimate=annual.diff,
+        annual_ci_low=annual.ci_low,
+        annual_ci_high=annual.ci_high,
+        annual_fading_estimate=fading.diff,
+        annual_fading_ci_low=fading.ci_low,
+        annual_fading_ci_high=fading.ci_high,
+        annual_truth=run.annual_truth[s.variant.name],
     )
 
 
@@ -196,6 +220,16 @@ def _summary(s: Scenario, rows: list[RunRow], rho: float) -> Summary:
         predicted_power=predicted,
         predicted_power_plain=predicted_plain,
         rho=rho,
+        annual_coverage=float(np.mean([r.annual_ci_low <= r.annual_truth <= r.annual_ci_high for r in rows])),
+        annual_range_coverage=float(
+            np.mean([min(r.annual_ci_low, r.annual_fading_ci_low) <= r.annual_truth <= max(r.annual_ci_high, r.annual_fading_ci_high) for r in rows])
+        ),
+        annual_between=float(
+            np.mean([min(r.annual_estimate, r.annual_fading_estimate) <= r.annual_truth <= max(r.annual_estimate, r.annual_fading_estimate) for r in rows])
+        ),
+        mean_annual_fading=float(np.mean([r.annual_fading_estimate for r in rows])),
+        mean_annual_estimate=float(np.mean([r.annual_estimate for r in rows])),
+        mean_annual_truth=float(np.mean([r.annual_truth for r in rows])),
         mean_true_effect=mean_truth,
         mean_true_transfer_effect=float(np.mean([r.true_transfer_effect for r in rows])),
         bias=bias,
@@ -240,6 +274,8 @@ def band_failures(results: list[ScenarioResult]) -> list[str]:
     for name, s in (("Increase", up), ("Cut", cut)):
         if s and not 0.91 <= s.coverage <= 0.985:
             out.append(f"{name}: coverage {s.coverage:.1%}, band 91–98.5%")
+        if s and s.annual_range_coverage < 0.85:
+            out.append(f"{name}: 12-month range covers the truth in {s.annual_range_coverage:.1%} of runs, band ≥ 85%")
     if up:
         if abs(up.bias_in_se) >= 3:
             out.append(f"Increase: bias {up.bias_in_se:+.1f} SE, band |bias| < 3 SE")
@@ -290,8 +326,8 @@ def write_report(results: list[ScenarioResult], path_md: Path, path_json: Path) 
         + "; ".join(f"{r.scenario.name} ρ = {r.summary.rho:.2f}" for r in results)
         + ". The plain prediction is shown for comparison.",
         "",
-        "| Scenario | Runs | Days | False positives | Coverage | Detection | Predicted power (with CUPED) | Predicted power (plain) | Bias (SE) | Bias if GP were winsorised (SE) | CUPED CI narrower | True GP effect / customer | True transfer effect / customer | Verdicts (scale/hold/stop/unclear) |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Scenario | Runs | Days | False positives | Coverage | Detection | Predicted power (with CUPED) | Predicted power (plain) | Bias (SE) | Bias if GP were winsorised (SE) | CUPED CI narrower | True GP effect / customer | True transfer effect / customer | 12-month range covers truth | Truth between the two scenarios | 12-month effect / customer: lasting, fading, true | Verdicts (scale/hold/stop/unclear) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         s = r.summary
@@ -299,7 +335,7 @@ def write_report(results: list[ScenarioResult], path_md: Path, path_json: Path) 
         lines.append(
             f"| {r.scenario.name} | {s.runs} | {r.scenario.duration_days} | {_pct(s.false_positive_rate)} | {_pct(s.coverage)} | "
             f"{_pct(s.detection_rate)} | {_pct(s.predicted_power)} | {_pct(s.predicted_power_plain)} | {s.bias:+.3f} ({s.bias_in_se:+.1f}) | {s.bias_winsorised:+.3f} ({s.bias_winsorised_in_se:+.1f}) | "
-            f"{_pct(s.cuped_width_reduction)} | €{s.mean_true_effect:+.3f} | {s.mean_true_transfer_effect:+.3f} | {mix} |"
+            f"{_pct(s.cuped_width_reduction)} | €{s.mean_true_effect:+.3f} | {s.mean_true_transfer_effect:+.3f} | {_pct(s.annual_range_coverage)} | {_pct(s.annual_between)} | €{s.mean_annual_estimate:+.2f}, €{s.mean_annual_fading:+.2f}, €{s.mean_annual_truth:+.2f} | {mix} |"
         )
     lines += [
         "",
@@ -308,6 +344,9 @@ def write_report(results: list[ScenarioResult], path_md: Path, path_json: Path) 
         "- A/A: false positives 2–9%; 'scale' in no more than 5% of runs.",
         "- Increase (+15 bps): coverage 91–98.5%; |bias| < 3 SE; detection within ±10 pp of the power predicted with CUPED (ρ from history, decision 24); CUPED CI at least 15% narrower.",
         "- Cut (−15 bps): coverage 91–98.5%; smaller true effect on transfers than Increase (loss aversion).",
+        "- Increase and Cut: the 12-month range (both churn scenarios' CIs) covers the true 12-month effect in at least "
+        "85% of runs (decisions 29 and 31). A single constant-churn projection covered it in only 56% of Increase runs: "
+        "price-sensitive customers leave first, so survivors churn less than the test shows (build decision D98).",
         "",
         "**Result:** "
         + ("all scenarios within their bands." if not failures else "outside the band (each is explained below unless marked *unexplained*):"),

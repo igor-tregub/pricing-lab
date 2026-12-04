@@ -3,7 +3,7 @@ from datetime import date
 import numpy as np
 import pytest
 
-from app.market.engine import Population, effective_change, seasonality, simulate_days
+from app.market.engine import Population, effective_change, seasonality, simulate_days, simulate_totals
 from app.market.params import MarketParams
 
 N = 20_000
@@ -110,3 +110,22 @@ def test_common_random_numbers():
     key = ["customer_id", "date", "amount"]
     merged = up.transfers[key].merge(base.transfers[key], how="left", indicator=True)
     assert (merged["_merge"] == "both").all()
+
+
+def test_totals_match_the_full_simulation():
+    """Decision 26: same seed, same draws, so the totals equal the full run summed per customer."""
+    rng = np.random.default_rng(5)
+    pop = make_pop(400, active_from=np.where(rng.random(400) < 0.1, np.datetime64("2026-12-10", "D"), np.datetime64("2025-01-01", "D")),
+                   churned=rng.random(400) < 0.05)
+    rel = rng.normal(0.1, 0.1, 400)
+    full = simulate_days(pop, START, DAYS, rel, MarketParams(), np.random.default_rng(9))
+    tot = simulate_totals(pop, START, DAYS, rel, MarketParams(), np.random.default_rng(9))
+    by = full.transfers.groupby("customer_id").agg(n=("amount", "size"), amount=("amount", "sum"))
+    n = np.zeros(400, dtype=int)
+    amt = np.zeros(400)
+    n[by.index.to_numpy()] = by["n"].to_numpy()
+    amt[by.index.to_numpy()] = by["amount"].to_numpy()
+    np.testing.assert_array_equal(tot.transfers, n)
+    np.testing.assert_allclose(tot.amount, amt, rtol=0, atol=1e-6)
+    np.testing.assert_array_equal(tot.churn_date, full.churn_date)
+    assert n.sum() > 0 and (~np.isnat(tot.churn_date)).any()

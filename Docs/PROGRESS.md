@@ -460,3 +460,18 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Open issues:** none.
 - **Next:** Task 25, Churn-aware annualised impact. First step: `git switch -c task-25-annual-impact` from an up-to-date `main`.
 
+## Task 25: Churn-aware annualised impact (2026-12-04)
+
+- **Branch / PR:** `task-25-annual-impact`, https://github.com/igor-tregub/pricing-lab/pull/7
+- **Built:**
+  - `app/market/engine.py`: `simulate_totals`, the same draws as `simulate_days` but only per-customer totals (memory O(customers)).
+  - `app/experiments/projection.py`: `project_annual` (two churn scenarios, each with a bootstrap CI), `season_factor` from history; `runner.py` adds each customer's active days, the season factor and the true 365-day effect; the readout adds `annual_impact` scaled to the whole segment and `true_annual_effect_per_customer`.
+  - Readout page: "12-month GP impact" as a range with both scenarios' CIs and the assumptions; the ground truth adds estimated and true 12-month effects. `compactInterval` formatter.
+  - `make validate`: scores the 12-month range against the truth.
+- **Tests:** backend 248 passed (17 new); frontend 55 passed (5 new); build clean. `make validate`: all within bands; the 12-month range covers the truth in 99.5% (+15 bps) and 98% (−15 bps) of runs; validation takes about 100 s.
+- **Time and memory** (copy of the 50k database, everyone, 84 days, three variants): 5.2 s to run and read out; peak 402 MB for the process (limit 450 MB).
+- **Deviations:** decision 31 (scenario range, season removal) replaced the single projection after validation showed it overstated price-rise losses about 3×; see D98–D101.
+- **Browser check** (a copy of the 50k database): "UK all", +15 bps, 28 days shows "−€207k to −€35.9k" with both scenarios' CIs and the assumptions; a line break after the minus sign was fixed.
+- **Open issues:** the true effect can fall outside the two point estimates (it did for +30 bps on 50k customers), though inside their CIs.
+- **Next:** Task 26, Price elasticity and the GP curve. First step: `git switch -c task-26-price-response` from an up-to-date `main`.
+
