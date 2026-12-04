@@ -29,6 +29,7 @@ from app.experiments.analysis import (
 )
 from app.experiments.models import CONTROL, ExperimentSpec
 from app.experiments.power import PowerSuggestion
+from app.experiments.elasticity import PriceResponse, elasticity, gp_curve
 from app.experiments.projection import ASSUMPTIONS, project_annual
 from app.experiments.runner import RunData
 from app.experiments.trust import TrustChecks, balance_check, srm_check
@@ -108,11 +109,18 @@ class TruthCheck(BaseModel):
     covered: bool
 
 
+class TruePoint(BaseModel):
+    x: float
+    gp_rel: float
+
+
 class GroundTruth(BaseModel):
     mean_sensitivity_by_arm: dict[str, float]
     true_gp_effect_per_customer: dict[str, float]  # variant sim − counterfactual, same customers, per customer
     estimate_vs_truth: dict[str, TruthCheck]
     true_annual_effect_per_customer: dict[str, float] = {}  # decision 26; empty in readouts before Task 25
+    true_curve: list[TruePoint] = []  # decision 28; empty in readouts before Task 26
+    true_best_x: float | None = None
 
 
 class Readout(BaseModel):
@@ -130,6 +138,7 @@ class Readout(BaseModel):
     params_version: int
     power: PowerSuggestion | None
     trust: TrustChecks | None = None  # absent in readouts stored before Task 23
+    price_response: PriceResponse | None = None  # absent in readouts stored before Task 26
 
 
 def _gp_estimate(pair: pd.DataFrame, arm: str, seed: int, level: float = 1 - ALPHA) -> Estimate:
@@ -241,6 +250,16 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
     )
     arms = [CONTROL, *(v.name for v in spec.variants)]
     n_by_arm = {a: int((m["arm"] == a).sum()) for a in arms}
+    rel = run.rel_change.rename_axis("customer_id").reset_index()
+    x_by_arm = rel.merge(run.assignment[["customer_id", "arm"]], on="customer_id").groupby("arm")["rel_change"].mean()
+    x_by_arm = {a: (0.0 if a == CONTROL else float(x_by_arm.get(a, 0.0))) for a in arms}
+    price_response = PriceResponse(
+        x_by_arm=x_by_arm,
+        elasticity_by_arm={v.arm: elasticity(v.metrics["send_rate"], x_by_arm[v.arm]) for v in variants},
+        curve=gp_curve(m, x_by_arm, seed=spec.seed * 10_000 + 800),
+    )
+    true_curve = [TruePoint(x=x, gp_rel=y) for x, y in run.true_curve]
+    true_best_x = max(true_curve, key=lambda p: p.gp_rel).x if true_curve else None
     trust = TrustChecks(srm=srm_check(n_by_arm, spec.arm_shares()), balance=balance_check(m, arms, spec.seed * 10_000 + 900))
     by_arm = m.groupby("arm")
     sens = pd.Series(run.sensitivity).rename_axis("customer_id").rename("s").reset_index()
@@ -269,8 +288,11 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
             true_gp_effect_per_customer=truth,
             estimate_vs_truth=checks,
             true_annual_effect_per_customer=run.annual_truth,
+            true_curve=true_curve,
+            true_best_x=true_best_x,
         ),
         params_version=run.params_version,
         power=run.power,
         trust=trust,
+        price_response=price_response,
     )

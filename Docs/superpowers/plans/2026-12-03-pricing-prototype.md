@@ -1150,15 +1150,15 @@ Several price points can tell the team where profit peaks, not only whether one 
   - `Readout.price_response: PriceResponse(x_by_arm, elasticity_by_arm: dict[str, Estimate | None], curve: GpCurve | None) | None`.
 - UI: a "Price response" card, marked exploratory: per variant, its price change and transfer elasticity with CI; with two or more variants, a chart of GP change vs price change (points, the fitted curve, the best price with its CI, or "the best price lies beyond the tested range"). When the ground truth is revealed, the true curve and true best price are drawn on the same chart. Not added to `make validate` (decision 29).
 
-- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-26-price-response`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-26-price-response`.
+- [x] **Step 2: Write failing tests:**
   - `elasticity` of a −10% send-rate change at `x = +20%` is −0.5, with CI ends divided and swapped correctly for a negative `x`; None at `x = 0.1%`;
   - `gp_curve` on synthetic arms built from `y = 0.5x − 2x²` recovers `b ≈ 0.5`, `c ≈ −2` and `best_x ≈ 12.5%` inside the range; with points all on a rising line, `in_range` is false and `best_x` is None; with one variant it returns None;
   - a real three-variant readout (−15, +15, +30 bps) has `price_response.curve`, a true curve of 13 points with 0 at x = 0, and round-trips as JSON;
   - the page shows the card, the chart only with two or more variants, and hides the card for a stored readout without it.
-- [ ] **Step 3:** Run the tests. Expected: FAIL.
-- [ ] **Step 4:** Implement. Re-check the 50k, 84-day, three-variant readout time and memory as in Task 25.
-- [ ] **Step 5:** Run `make test` and `npm run build`. Update the README's methodology and add the card to a screenshot if the readout screenshot is retaken. Commit with `feat(experiments): price elasticity and GP curve`.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement. Re-check the 50k, 84-day, three-variant readout time and memory as in Task 25.
+- [x] **Step 5:** Run `make test` and `npm run build`. Update the README's methodology and add the card to a screenshot if the readout screenshot is retaken. Commit with `feat(experiments): price elasticity and GP curve`.
 
 ---
 

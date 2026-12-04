@@ -57,6 +57,7 @@ Every random draw is taken in a fixed order that doesn't depend on price (common
   - **Unclear:** anything else.
 - **Trust checks:** every readout opens with a sample ratio check (customers per arm against the planned split, chi-squared, failing below p = 0.001) and a pre-period balance check. A failed split check shows a warning and marks the verdict untrusted.
 - **12-month GP impact:** projected from the test data only and scaled to every customer in the segments, as a range between two churn scenarios: the test's churn rates last all year, or the variant's difference fades over three months. GP per day has December's boost removed using last year's history. The range is wide on purpose: a short test can't see that price-sensitive customers leave first, so survivors churn less than the test shows.
+- **Price response** (exploratory): each variant's price change (the average change in its customers' total price) and elasticity of transfers with a CI; with two or more variants, a quadratic GP curve through control and the variants with the best price and a bootstrap CI, shown only inside the tested range. The ground truth adds the true curve. It covers the test's days only, so the 12-month range can point the other way.
 - **Also on the readout:** daily charts; per-corridor and per-segment breakdowns, marked **exploratory**; a before/after panel, marked **secondary**; and the ground truth behind a toggle.
 
 ## Engine validation

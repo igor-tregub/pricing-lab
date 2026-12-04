@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api/client'
-import type { AnnualImpact, Estimate, Experiment, MetricKey, Readout, Segment, TrustChecks, Verdict } from '../api/types'
+import type { AnnualImpact, Estimate, Experiment, GpCurve, MetricKey, PriceResponse, Readout, Segment, TrustChecks, Verdict } from '../api/types'
 import { MetricCI, type MetricUnit } from '../components/MetricCI'
 import { VerdictBadge } from '../components/VerdictBadge'
 import { Alert, Badge, Button, Card, PageHeader, Stat } from '../components/ui'
@@ -21,10 +21,12 @@ import {
   money,
   numInterval,
   pct,
+  pctInterval,
   pValue,
   signedBps,
   signedMoney,
   signedNumber,
+  signedPct,
 } from '../lib/format'
 import { ARM_COLORS, COLORS } from '../lib/tokens'
 
@@ -101,6 +103,109 @@ function Exploratory() {
 
 const TH = 'label px-3 py-2 text-left'
 const TD = 'px-3 py-2'
+
+/** GP change vs price change: the arms as points, the fitted curve, and the true curve when revealed. */
+function CurveChart({ curve, trueCurve }: { curve: GpCurve; trueCurve: { x: number; gp_rel: number }[] | null }) {
+  const xs = curve.points.map((p) => p.x)
+  const [lo, hi] = [Math.min(0, ...xs), Math.max(0, ...xs)]
+  const pad = (hi - lo) * 0.25
+  const fitted = Array.from({ length: 41 }, (_, i) => {
+    const x = lo - pad + ((hi - lo + 2 * pad) * i) / 40
+    return { x, y: curve.b * x + curve.c * x * x }
+  })
+  return (
+    <div className="h-64">
+      <ResponsiveContainer>
+        <ComposedChart margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
+          <CartesianGrid stroke={COLORS.line} />
+          <XAxis type="number" dataKey="x" domain={['auto', 'auto']} tickFormatter={(v: number) => signedPct(v)} tick={{ fontSize: 12, fill: COLORS.inkMuted }} />
+          <YAxis type="number" dataKey="y" tickFormatter={(v: number) => signedPct(v)} tick={{ fontSize: 12, fill: COLORS.inkMuted }} width={60} />
+          <Tooltip formatter={(v) => signedPct(Number(v))} labelFormatter={(v) => `Price change ${signedPct(Number(v))}`} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Line data={fitted} dataKey="y" name="Fitted curve" stroke={COLORS.primary} strokeWidth={2} dot={false} isAnimationActive={false} />
+          {trueCurve && (
+            <Line
+              data={trueCurve.map((p) => ({ x: p.x, y: p.gp_rel }))}
+              dataKey="y"
+              name="True curve"
+              stroke={COLORS.inkSubtle}
+              strokeDasharray="6 4"
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+          )}
+          {curve.points.map((p) => (
+            <Scatter key={p.arm} data={[p]} dataKey="y" name={p.arm === 'control' ? 'Control' : `Variant ${p.arm}`} fill={armColor(p.arm)} isAnimationActive={false} />
+          ))}
+          {curve.best_x != null && <ReferenceLine x={curve.best_x} stroke={COLORS.primary} strokeDasharray="3 3" />}
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Elasticity per variant and, with two or more variants, the GP curve and best price (decisions 27, 28). */
+function PriceResponseCard({ pr, readout, truth }: { pr: PriceResponse; readout: Readout; truth: boolean }) {
+  const variants = Object.keys(pr.x_by_arm).filter((a) => a !== 'control')
+  const trueCurve = readout.ground_truth.true_curve ?? []
+  const trueBest = readout.ground_truth.true_best_x
+  const gridMax = Math.max(...trueCurve.map((p) => p.x))
+  const gridMin = Math.min(...trueCurve.map((p) => p.x))
+  const edge = trueBest == null ? '' : trueBest >= gridMax ? ' or more' : trueBest <= gridMin ? ' or less' : ''
+  const curve = pr.curve
+  return (
+    <Card title="Price response" actions={<Exploratory />}>
+      <p className="text-small text-ink-muted">
+        Over the test's {readout.duration_days} days only: the 12-month range above includes customers lost along the way and can point the other way.
+        An arm's price change is the average change in its customers' total price (fee plus FX margin).
+      </p>
+      <div className="overflow-x-auto rounded-control border border-line">
+        <table className="w-full text-body">
+          <thead className="bg-canvas">
+            <tr>
+              <th className={TH}>Variant</th>
+              <th className={`${TH} text-right`}>Price change</th>
+              <th className={`${TH} text-right`}>Elasticity of transfers</th>
+              <th className={`${TH} text-right`}>{ciLevel(Object.values(pr.elasticity_by_arm).find((e) => e != null)?.level)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {variants.map((a) => {
+              const e = pr.elasticity_by_arm[a]
+              return (
+                <tr key={a} className="border-t border-line">
+                  <td className={`${TD} font-medium`}>{a}</td>
+                  <td className={`${TD} text-right`}>{signedPct(pr.x_by_arm[a])}</td>
+                  <td className={`${TD} text-right`}>{e ? signedNumber(e.diff) : '–'}</td>
+                  <td className={`${TD} whitespace-nowrap text-right text-ink-muted`}>{e ? numInterval(e.ci_low, e.ci_high) : '–'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-small text-ink-muted">Elasticity of transfers: the % change in transfers per customer for each 1% change in price.</p>
+      {curve ? (
+        <>
+          <CurveChart curve={curve} trueCurve={truth && trueCurve.length ? trueCurve : null} />
+          <p className="text-body">
+            {curve.in_range && curve.best_x != null
+              ? curve.best_ci
+                ? `GP peaks at a price change of ${signedPct(curve.best_x)} ${pctInterval(curve.best_ci[0], curve.best_ci[1])} (95% CI).`
+                : `GP peaks at a price change of about ${signedPct(curve.best_x)}; the bootstrap couldn't pin down a range.`
+              : 'The best price lies beyond the tested range: test a wider spread of prices to find it.'}
+          </p>
+        </>
+      ) : (
+        <p className="text-body text-ink-muted">The GP curve and best price need two or more variants at different prices.</p>
+      )}
+      {truth && trueBest != null && trueCurve.length > 0 && (
+        <p className="text-body font-semibold">True best price change: {signedPct(trueBest)}{edge} (simulated from {signedPct(gridMin)} to {signedPct(gridMax)}).</p>
+      )}
+    </Card>
+  )
+}
 
 /** The 12-month impact: a range between the two churn scenarios (decision 31), or one figure for older readouts. */
 function AnnualStat({ a }: { a: AnnualImpact }) {
@@ -344,6 +449,8 @@ export default function ExperimentReadout() {
           </p>
         </Card>
       ))}
+
+      {r.price_response && <PriceResponseCard pr={r.price_response} readout={r} truth={truth} />}
 
       <Card title="Daily, per customer in each arm">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-6">

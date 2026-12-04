@@ -689,3 +689,27 @@ A 12-month GP impact projected from the test data, scaled to the whole segment, 
 - If wrong: an envelope that always covers would pass trivially; the between-points share and the per-scenario means in the report guard against that.
 - Decided by: Claude.
 
+## [Task 26: Price elasticity and the GP curve](superpowers/plans/2026-12-03-pricing-prototype.md#task-26-price-elasticity-and-the-gp-curve) · PR to follow
+
+A "Price response" card: each variant's price change and elasticity of transfers, and with two or more variants a GP curve with the best price; the true curve in the ground truth (decisions 27 and 28).
+
+**D102. The curve's points are CUPED-adjusted GP per customer, with θ pooled over all arms, relative to control's mean.**
+- Why: CUPED narrows the per-arm means as in the readout, and pooling keeps every arm on the same adjustment so their differences stay unbiased.
+- If wrong: none; with no pre-period signal CUPED changes nothing.
+- Decided by: Claude.
+
+**D103. The best price's CI is reported only when at least half the bootstrap draws have a peak (c < 0)**; its ends can fall outside the tested range, while the point is shown only inside it.
+- Why: with a nearly straight curve most draws have no peak, and a CI over the few that do would look precise when it isn't.
+- If wrong: the card says "the bootstrap couldn't pin down a range" and still shows the point.
+- Decided by: Claude.
+
+**D104. The true curve scales every experiment customer's fee and FX margin by 1 + x for x from −30% to +30% in 5% steps over the test's days; the true best is the grid point with the highest GP**, labelled "or more" or "or less" at the grid's edge.
+- Why: scaling both parts scales the total price by exactly 1 + x, the same measure as an arm's price change; the grid keeps the cost to 13 totals-only simulations (6.2 s for 50k customers, 84 days, three variants, peak 406 MB).
+- If wrong: a finer grid would place the true best more precisely; at 5% steps it is within 2.5 points.
+- Decided by: Claude.
+
+**D105. The card states that it covers the test's days only and that the 12-month range can point the other way.**
+- Why: on "UK all" the 28-day curve peaks near +22%, while the 12-month range for +15 bps is negative; a reader should not take the short-term best price as the answer.
+- If wrong: none.
+- Decided by: Claude.
+

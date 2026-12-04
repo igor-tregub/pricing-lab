@@ -475,3 +475,18 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Open issues:** the true effect can fall outside the two point estimates (it did for +30 bps on 50k customers), though inside their CIs.
 - **Next:** Task 26, Price elasticity and the GP curve. First step: `git switch -c task-26-price-response` from an up-to-date `main`.
 
+## Task 26: Price elasticity and the GP curve (2026-12-04)
+
+- **Branch / PR:** `task-26-price-response`, PR_LINK
+- **Built:**
+  - `app/experiments/elasticity.py`: `elasticity` (relative change in send rate ÷ price change, CI ends divided and swapped for cuts; none below 0.5%) and `gp_curve` (y = b·x + c·x² through control, best price −b/2c with a bootstrap CI, only inside the tested range).
+  - `runner.py`: each customer's price change and the true curve (13 totals-only simulations); `readout.py`: `price_response`, `true_curve`, `true_best_x`.
+  - Readout page: a "Price response" card, marked exploratory: price change and elasticity per variant, the GP chart (arms, fitted curve, best price; the true curve when revealed) and the best price, or "beyond the tested range". `pctInterval` formatter.
+- **Tests:** backend 257 passed (9 new); frontend 61 passed (6 new); build clean.
+- **On your database** ("UK all", −15/+15/+30 bps, 28 days): price changes −13.2%, +13.1%, +26.3%; elasticities −0.67, −1.14, −0.98 (the cut is weaker: loss aversion); GP peaks at +21.7% [+14.7%, +45.3%]; the true curve is still rising at +30%. On 50k customers, 84 days: estimated best +16.1%, true best +15%.
+- **Time and memory** (50k customers, 84 days, three variants): 6.2 s; peak 406 MB (limit 450 MB).
+- **Browser check** (a copy of the 50k database): the card, chart, true curve and best prices render; the CI column now names its level (98.3% with three variants).
+- **Deviations:** none; see D102–D105. The readout screenshot in the README was not retaken.
+- **Open issues:** none.
+- **Next:** none in the plan. Tasks 23–26 are complete.
+

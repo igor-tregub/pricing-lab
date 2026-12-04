@@ -15,6 +15,7 @@ import {
   pct,
   pp,
   pValue,
+  pctInterval,
   signedBps,
   signedMoney,
   wholePct,
@@ -96,6 +97,9 @@ describe('experiment formats', () => {
     expect(signedNumber(0.523)).toBe('+0.52')
     expect(signedNumber(-1.5, 1)).toBe('−1.5')
     expect(signedNumber(0.001)).toBe('0.00')
+  })
+  it('pctInterval', () => {
+    expect(pctInterval(-0.147, 0.4527)).toBe('[−14.7%, +45.3%]')
   })
   it('pValue', () => {
     expect(pValue(1)).toBe('p = 1.00')
