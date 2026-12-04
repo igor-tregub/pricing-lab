@@ -30,6 +30,19 @@ const ANNUAL: NonNullable<Readout['variants'][number]['annual_impact']> = {
   assumptions: ['Customers who churn don\'t come back.', 'No new customers join.'],
 }
 
+const est3 = (d: number, lo: number, hi: number): Estimate => ({ diff: d, rel: d, ci_low: lo, ci_high: hi, rel_ci_low: lo, rel_ci_high: hi })
+
+const PRICE: NonNullable<Readout['price_response']> = {
+  x_by_arm: { control: 0, A: 0.131, B: 0.263 },
+  elasticity_by_arm: { A: est3(-1.14, -1.45, -0.81), B: est3(-0.98, -1.13, -0.84) },
+  curve: {
+    points: [{ arm: 'control', x: 0, y: 0 }, { arm: 'A', x: 0.131, y: 0.054 }, { arm: 'B', x: 0.263, y: 0.078 }],
+    b: 0.716, c: -1.65, best_x: 0.217, best_ci: [0.147, 0.4527], in_range: true,
+  },
+}
+
+let priceResponse: Readout['price_response'] = undefined
+
 function readout(trust: Readout['trust'], annual: Readout['variants'][number]['annual_impact'] = undefined): Readout {
   return {
     duration_days: 28, segment_member_total: 10000, eligible_share: 1, n_by_arm: { control: 5000, A: 5000 }, baseline_gp_per_customer: 10,
@@ -42,8 +55,10 @@ function readout(trust: Readout['trust'], annual: Readout['variants'][number]['a
       mean_sensitivity_by_arm: {}, true_gp_effect_per_customer: { A: 0.7 },
       estimate_vs_truth: { A: { estimate: 0.8, truth: 0.7, ci_low: 0.6, ci_high: 1.0, covered: true } },
       true_annual_effect_per_customer: annual ? { A: 10.5 } : {},
+      true_curve: [{ x: -0.3, gp_rel: -0.38 }, { x: 0, gp_rel: 0 }, { x: 0.3, gp_rel: 0.085 }],
+      true_best_x: 0.3,
     },
-    params_version: 1, power: null, trust,
+    params_version: 1, power: null, trust, price_response: priceResponse,
   }
 }
 
@@ -119,5 +134,45 @@ describe('ExperimentReadout 12-month impact', () => {
     expect(screen.getByText('True 12-month effect')).toBeInTheDocument()
     expect(screen.getByText('+€10.50')).toBeInTheDocument()
     expect(screen.getByText('+€4.00 to +€12.00')).toBeInTheDocument()
+  })
+})
+
+describe('ExperimentReadout price response', () => {
+  it('shows each variant\'s price change and elasticity, and the best price', async () => {
+    priceResponse = PRICE
+    setup(TRUST)
+    expect(await screen.findByText('Price response')).toBeInTheDocument()
+    expect(screen.getByText('+13.1%')).toBeInTheDocument()
+    expect(screen.getByText('−1.14')).toBeInTheDocument()
+    expect(screen.getByText(/GP peaks at a price change of \+21\.7% \[\+14\.7%, \+45\.3%\]/)).toBeInTheDocument()
+    expect(screen.getByText(/test's 28 days only/)).toBeInTheDocument()
+  })
+
+  it('says when the best price lies beyond the tested range', async () => {
+    priceResponse = { ...PRICE, curve: { ...PRICE.curve!, best_x: null, best_ci: null, in_range: false } }
+    setup(TRUST)
+    expect(await screen.findByText(/best price lies beyond the tested range/)).toBeInTheDocument()
+  })
+
+  it('has no curve with one variant', async () => {
+    priceResponse = { ...PRICE, curve: null }
+    setup(TRUST)
+    expect(await screen.findByText('Price response')).toBeInTheDocument()
+    expect(screen.queryByText(/GP peaks/)).not.toBeInTheDocument()
+    expect(screen.getByText(/two or more variants/)).toBeInTheDocument()
+  })
+
+  it('shows the true best price with the ground truth, marking the edge of the simulated range', async () => {
+    priceResponse = PRICE
+    setup(TRUST)
+    await userEvent.setup().click(await screen.findByRole('button', { name: /ground truth/i }))
+    expect(screen.getByText(/True best price change: \+30\.0% or more/)).toBeInTheDocument()
+  })
+
+  it('is hidden for a readout stored before it', async () => {
+    priceResponse = undefined
+    setup(TRUST)
+    expect(await screen.findByText(/Variant A vs control/)).toBeInTheDocument()
+    expect(screen.queryByText('Price response')).not.toBeInTheDocument()
   })
 })

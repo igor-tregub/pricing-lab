@@ -143,6 +143,11 @@ export function decimal(x: number, dp = 2): string {
   return `${signOf(r, false)}${f.format(Math.abs(r))}`
 }
 
+/** Confidence interval of a relative change: (−0.147, 0.4527) → "[−14.7%, +45.3%]" */
+export function pctInterval(lo: number, hi: number): string {
+  return `[${signedPct(lo)}, ${signedPct(hi)}]`
+}
+
 /** A p-value: 1 → "p = 1.00", 0.0423 → "p = 0.042", below 0.001 → "p < 0.001" */
 export function pValue(p: number): string {
   if (p < 0.001) return 'p < 0.001'

@@ -241,11 +241,31 @@ export interface Readout {
     estimate_vs_truth: Record<string, { estimate: number; truth: number; ci_low: number; ci_high: number; covered: boolean }>
     /** Task 25 (decision 26); absent or empty in readouts stored before it. */
     true_annual_effect_per_customer?: Record<string, number>
+    /** Task 26 (decision 28); absent or empty in readouts stored before it. */
+    true_curve?: { x: number; gp_rel: number }[]
+    true_best_x?: number | null
   }
   params_version: number
   power: PowerSuggestion | null
   /** Absent in readouts stored before Task 23. */
   trust?: TrustChecks
+  /** Absent in readouts stored before Task 26. */
+  price_response?: PriceResponse | null
+}
+
+export interface GpCurve {
+  points: { arm: string; x: number; y: number }[]
+  b: number
+  c: number
+  best_x: number | null
+  best_ci: [number, number] | null
+  in_range: boolean
+}
+
+export interface PriceResponse {
+  x_by_arm: Record<string, number>
+  elasticity_by_arm: Record<string, Estimate | null>
+  curve: GpCurve | null
 }
 
 export interface AnnualImpact {

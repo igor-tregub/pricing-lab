@@ -43,6 +43,11 @@ class RunData:
     active_days: pd.Series  # by customer_id: days active during the run (before churn; 0 if churned before it)
     annual_truth: dict[str, float]  # variant -> true 365-day GP effect per customer (decision 26)
     season_factor: float  # GP per active day in the test's dates last year vs the whole year (decision 31)
+    rel_change: pd.Series  # by customer_id: relative change in total price at the median amount (decision 27)
+    true_curve: list[tuple[float, float]]  # (x, relative GP change) with every price scaled by 1 + x (decision 28)
+
+
+CURVE_GRID = tuple(round(x / 100, 2) for x in range(-30, 31, 5))
 
 
 TRUTH_DAYS = 365
@@ -169,7 +174,21 @@ def run_experiment(conn: duckdb.DuckDBPyConnection, spec: ExperimentSpec) -> Run
         active_days=pd.Series(active, index=pop.customer_id, name="active_days"),
         annual_truth=annual_truth,
         season_factor=season_factor(conn, pop.customer_id, start, spec.duration_days),
+        rel_change=pd.Series(rel_change, index=pop.customer_id, name="rel_change"),
+        true_curve=_true_curve(pop, old, params, start, spec),
     )
+
+
+def _true_curve(pop: Population, old: pd.DataFrame, params: MarketParams, start: date, spec: ExperimentSpec) -> list[tuple[float, float]]:
+    """GP of every customer in the experiment over the test's days with fee and FX margin both scaled by 1 + x,
+    relative to x = 0, same seed (decision 28). Scaling both scales the total price by exactly 1 + x."""
+    gp = {}
+    for x in CURVE_GRID:
+        t = simulate_totals(pop, start, spec.duration_days, np.full(len(pop.customer_id), x), params, np.random.default_rng(spec.seed))
+        scaled = old.assign(fee_eur=old["fee_eur"] * (1 + x), fx_margin_bps=old["fx_margin_bps"] * (1 + x))
+        gp[x] = float(_gp_totals(t, scaled).sum())
+    base = gp[0.0]
+    return [(x, gp[x] / base - 1 if base else 0.0) for x in CURVE_GRID]
 
 
 def _gp_totals(t, price: pd.DataFrame) -> np.ndarray:

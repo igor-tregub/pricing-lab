@@ -167,3 +167,36 @@ def test_active_days_count_days_before_churn(readout):
     start = run.sim["date"].min()
     days_to_churn = ((churned - start).dt.days).astype(int)
     assert (run.active_days.loc[churned.index] == days_to_churn).all()
+
+
+@pytest.fixture(scope="module")
+def three(conn):
+    variants = [
+        Variant(name="A", share=0.2, overrides=[PriceOverride(fx_delta_bps=-15)]),
+        Variant(name="B", share=0.2, overrides=[PriceOverride(fx_delta_bps=15)]),
+        Variant(name="C", share=0.2, overrides=[PriceOverride(fx_delta_bps=30)]),
+    ]
+    s = spec(control_share=0.4, variants=variants)
+    return build_readout(run_experiment(conn, s), s)
+
+
+def test_price_response_with_three_variants(three):
+    pr = three.price_response
+    assert pr is not None and pr.x_by_arm["control"] == 0
+    assert pr.x_by_arm["A"] < 0 < pr.x_by_arm["B"] < pr.x_by_arm["C"]
+    assert set(pr.elasticity_by_arm) == {"A", "B", "C"}
+    assert pr.curve is not None and len(pr.curve.points) == 4
+
+
+def test_true_curve(three):
+    gt = three.ground_truth
+    assert [p.x for p in gt.true_curve] == pytest.approx([x / 100 for x in range(-30, 31, 5)])
+    assert next(p.gp_rel for p in gt.true_curve if p.x == 0) == 0
+    assert gt.true_best_x in {p.x for p in gt.true_curve}
+    assert Readout.model_validate_json(three.model_dump_json()).ground_truth.true_curve == gt.true_curve
+
+
+def test_one_variant_has_elasticity_but_no_curve(readout):
+    r, _ = readout
+    assert r.price_response is not None and r.price_response.curve is None
+    assert set(r.price_response.elasticity_by_arm) == {"A"}
