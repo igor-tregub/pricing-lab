@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from app.db import connect
 from app.experiments.analysis import Verdict, bootstrap_diff, cuped, per_customer_metrics, verdict, winsorize
 from app.experiments.models import CONTROL, DecisionRule, ExperimentSpec, PriceOverride, Variant
-from app.experiments.power import power_at
+from app.experiments.power import cuped_rho, power_at
 from app.experiments.runner import run_experiment
 from app.market.params import get_market_params
 from app.segments.rules import Rule
@@ -84,7 +84,9 @@ class Summary(BaseModel):
     false_positive_rate: float | None  # A/A only: CI excludes 0
     coverage: float
     detection_rate: float | None  # not A/A: CI excludes 0 in the true direction
-    predicted_power: float | None
+    predicted_power: float | None  # with the CUPED sd, sd × √(1 − ρ²) (decision 24)
+    predicted_power_plain: float | None  # with the plain sd, for comparison
+    rho: float  # cuped_rho of the scenario's customers over its duration, from history
     mean_true_effect: float
     mean_true_transfer_effect: float
     bias: float
@@ -161,7 +163,7 @@ def _one_run(conn: duckdb.DuckDBPyConnection, s: Scenario, segment_id: int, seed
     )
 
 
-def _summary(s: Scenario, rows: list[RunRow]) -> Summary:
+def _summary(s: Scenario, rows: list[RunRow], rho: float) -> Summary:
     est = np.array([r.estimate for r in rows])
     truth = np.array([r.true_effect for r in rows])
     lo = np.array([r.ci_low for r in rows])
@@ -175,12 +177,13 @@ def _summary(s: Scenario, rows: list[RunRow]) -> Summary:
     mean_truth = float(truth.mean())
     aa = _is_aa(s)
     if aa:
-        detection, predicted = None, None
+        detection, predicted, predicted_plain = None, None, None
     else:
         detection = float(np.mean(lo > 0) if mean_truth > 0 else np.mean(hi < 0))
-        predicted = power_at(
-            int(np.mean([r.n_per_arm for r in rows])), float(np.mean([r.sd_control for r in rows])), mean_truth
-        )
+        n = int(np.mean([r.n_per_arm for r in rows]))
+        sd = float(np.mean([r.sd_control for r in rows]))
+        predicted = power_at(n, sd * float(np.sqrt(max(0.0, 1 - rho**2))), mean_truth)
+        predicted_plain = power_at(n, sd, mean_truth)
     ratio = [r.ci_width_cuped / r.ci_width_raw for r in rows if r.ci_width_raw > 0]
     mix = {v: 0 for v in ("scale", "hold", "stop", "unclear")}
     for r in rows:
@@ -191,6 +194,8 @@ def _summary(s: Scenario, rows: list[RunRow]) -> Summary:
         coverage=float(np.mean((lo <= truth) & (truth <= hi))),
         detection_rate=detection,
         predicted_power=predicted,
+        predicted_power_plain=predicted_plain,
+        rho=rho,
         mean_true_effect=mean_truth,
         mean_true_transfer_effect=float(np.mean([r.true_transfer_effect for r in rows])),
         bias=bias,
@@ -207,6 +212,8 @@ def run_scenario(
 ) -> ScenarioResult:
     segment_id = conn.execute("select min(segment_id) from segments").fetchone()[0]
     rows = [_one_run(conn, scenario, segment_id, first_seed + i, n_boot) for i in range(runs)]
+    ids = np.array([r[0] for r in conn.execute("select customer_id from customers order by 1").fetchall()])
+    rho = cuped_rho(conn, ids, scenario.duration_days)
     return ScenarioResult(
         scenario=scenario,
         first_seed=first_seed,
@@ -214,7 +221,7 @@ def run_scenario(
         n_customers=conn.execute("select n_customers from meta").fetchone()[0],
         params_version=get_market_params(conn)[0],
         rows=rows,
-        summary=_summary(scenario, rows),
+        summary=_summary(scenario, rows, rho),
     )
 
 
@@ -236,8 +243,8 @@ def band_failures(results: list[ScenarioResult]) -> list[str]:
     if up:
         if abs(up.bias_in_se) >= 3:
             out.append(f"Increase: bias {up.bias_in_se:+.1f} SE, band |bias| < 3 SE")
-        if up.detection_rate < up.predicted_power - 0.10:
-            out.append(f"Increase: detection {up.detection_rate:.1%} vs predicted power {up.predicted_power:.1%}, band ≥ −10 pp")
+        if abs(up.detection_rate - up.predicted_power) > 0.10:
+            out.append(f"Increase: detection {up.detection_rate:.1%} vs predicted power {up.predicted_power:.1%}, band ±10 pp")
         if up.cuped_width_reduction < 0.15:
             out.append(f"Increase: CUPED narrows the CI by {up.cuped_width_reduction:.1%}, band ≥ 15%")
     if up and cut and abs(cut.mean_true_transfer_effect) >= abs(up.mean_true_transfer_effect):
@@ -278,16 +285,20 @@ def write_report(results: list[ScenarioResult], path_md: Path, path_json: Path) 
         "- GP is estimated as the readout does: CUPED on raw GP, not winsorised (build decision D69). The 'Bias if GP "
         "were winsorised' column keeps the dropped method for comparison: clipping the largest transfers biased "
         "price effects toward zero.",
+        "- Predicted power plans with the CUPED sd, sd × √(1 − ρ²), where ρ is how well a window of history predicts "
+        "the next one (decision 24): "
+        + "; ".join(f"{r.scenario.name} ρ = {r.summary.rho:.2f}" for r in results)
+        + ". The plain prediction is shown for comparison.",
         "",
-        "| Scenario | Runs | Days | False positives | Coverage | Detection | Predicted power | Bias (SE) | Bias if GP were winsorised (SE) | CUPED CI narrower | True GP effect / customer | True transfer effect / customer | Verdicts (scale/hold/stop/unclear) |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Scenario | Runs | Days | False positives | Coverage | Detection | Predicted power (with CUPED) | Predicted power (plain) | Bias (SE) | Bias if GP were winsorised (SE) | CUPED CI narrower | True GP effect / customer | True transfer effect / customer | Verdicts (scale/hold/stop/unclear) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         s = r.summary
         mix = "/".join(str(s.verdict_mix[k]) for k in ("scale", "hold", "stop", "unclear"))
         lines.append(
             f"| {r.scenario.name} | {s.runs} | {r.scenario.duration_days} | {_pct(s.false_positive_rate)} | {_pct(s.coverage)} | "
-            f"{_pct(s.detection_rate)} | {_pct(s.predicted_power)} | {s.bias:+.3f} ({s.bias_in_se:+.1f}) | {s.bias_winsorised:+.3f} ({s.bias_winsorised_in_se:+.1f}) | "
+            f"{_pct(s.detection_rate)} | {_pct(s.predicted_power)} | {_pct(s.predicted_power_plain)} | {s.bias:+.3f} ({s.bias_in_se:+.1f}) | {s.bias_winsorised:+.3f} ({s.bias_winsorised_in_se:+.1f}) | "
             f"{_pct(s.cuped_width_reduction)} | €{s.mean_true_effect:+.3f} | {s.mean_true_transfer_effect:+.3f} | {mix} |"
         )
     lines += [
@@ -295,7 +306,7 @@ def write_report(results: list[ScenarioResult], path_md: Path, path_json: Path) 
         "## Pass bands",
         "",
         "- A/A: false positives 2–9%; 'scale' in no more than 5% of runs.",
-        "- Increase (+15 bps): coverage 91–98.5%; |bias| < 3 SE; detection no more than 10 pp below predicted power; CUPED CI at least 15% narrower.",
+        "- Increase (+15 bps): coverage 91–98.5%; |bias| < 3 SE; detection within ±10 pp of the power predicted with CUPED (ρ from history, decision 24); CUPED CI at least 15% narrower.",
         "- Cut (−15 bps): coverage 91–98.5%; smaller true effect on transfers than Increase (loss aversion).",
         "",
         "**Result:** "

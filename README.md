@@ -46,7 +46,7 @@ Every random draw is taken in a fixed order that doesn't depend on price (common
 
 - **Who:** the union of the chosen segments, each customer counted once and frozen at launch; optionally only a share of it is eligible.
 - **Assignment:** customer-level randomisation, stratified by corridor and new vs repeat customers, one control plus 1–3 variants.
-- **Power:** the duration (whole weeks, 7–84 days) is the shortest at which the smallest arm can detect the MDE at 80% power and α = 0.05 (split across the variants, 0.05/k), from the segment's own history. Picking less shows an "Underpowered" warning.
+- **Power:** the duration (whole weeks, 7–84 days) is the shortest at which the smallest arm can detect the MDE at 80% power and α = 0.05 (split across the variants, 0.05/k), from the segment's own history. It plans with CUPED: the variance shrinks by ρ², where ρ is how well one window of a customer's history predicts the next, and the form shows the duration without CUPED next to it. Picking less shows an "Underpowered" warning.
 - **Primary metric:** gross profit per eligible customer, estimated with **CUPED** (pre-period GP as the covariate). It is *not* winsorised: the validation below showed that clipping the largest transfers biases price effects toward zero.
 - **Secondary metrics:** transfers per customer per 30 days, churn rate, volume and revenue per customer; winsorised at the 99.5th percentile (churn is 0/1 and isn't).
 - **Intervals:** percentile bootstrap, each arm resampled independently; 95% with one variant, 1 − 0.05/k with k variants (Bonferroni), so the chance of any false verdict stays at 5%. Exploratory breakdowns stay at 95%.
@@ -66,7 +66,7 @@ Unit tests check single runs; `make validate` checks the analysis **across hundr
 |---|---|---|
 | A/A false positives (CI excludes 0 with no real effect) | 3.5% | 2–9% |
 | Coverage of the 95% CI, +15 bps / −15 bps | 98.0% / 97.0% | 91–98.5% |
-| Detection of a +15 bps change vs predicted power | 34.5% vs 26.3% | within 10 pp or above |
+| Detection of a +15 bps change vs power predicted with CUPED | 34.5% vs 40.2% | within ±10 pp |
 | Bias of the GP estimate, +15 bps | −0.4 SE | below 3 SE |
 | CI narrowing from CUPED | about 23% | at least 15% |
 

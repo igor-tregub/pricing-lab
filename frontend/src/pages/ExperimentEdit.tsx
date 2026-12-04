@@ -17,7 +17,7 @@ import type {
 import { CORRIDOR_IDS } from '../api/types'
 import { PriceOverrideTable } from '../components/PriceOverrideTable'
 import { Alert, Button, Card, Field, PageHeader, Select, TextArea } from '../components/ui'
-import { count, pct } from '../lib/format'
+import { count, pct, wholePct } from '../lib/format'
 import { useDebounced } from '../lib/useDebounced'
 
 const DURATIONS = Array.from({ length: 12 }, (_, i) => (i + 1) * 7)
@@ -175,6 +175,19 @@ function IssueList({ issues }: { issues: ValidationIssue[] }) {
       )}
     </div>
   )
+}
+
+/** " with CUPED (variance −36%)" when the suggestion used CUPED (decision 24). */
+function cupedNote(p: PowerSuggestion): string {
+  return p.variance_reduction ? ` with CUPED (variance ${wholePct(-p.variance_reduction)})` : ''
+}
+
+/** The plain plan next to the CUPED one, so the gain is visible. */
+function plainNote(p: PowerSuggestion): string {
+  if (!p.variance_reduction) return ''
+  return p.duration_days_plain != null
+    ? ` Without CUPED: ${p.duration_days_plain} days.`
+    : ' Without CUPED, no duration up to 84 days would be enough.'
 }
 
 export default function ExperimentEdit() {
@@ -503,7 +516,7 @@ export default function ExperimentEdit() {
                 ? 'Working out the duration…'
                 : power.data
                   ? suggested !== null
-                    ? `Suggested: ${suggested} days. Needs ${count(power.data.required_per_arm)} customers per arm; ${count(power.data.available_per_arm)} available.`
+                    ? `Suggested: ${suggested} days${cupedNote(power.data)}. Needs ${count(power.data.required_per_arm)} customers per arm; ${count(power.data.available_per_arm)} available.${plainNote(power.data)}`
                     : `No duration up to 84 days is enough: even 84 days needs ${count(power.data.required_per_arm)} per arm; ${count(power.data.available_per_arm)} available.`
                   : null}
         </div>

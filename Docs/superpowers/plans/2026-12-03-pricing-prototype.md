@@ -1092,15 +1092,15 @@ The readout uses CUPED, which narrows intervals by about 23% in the engine valid
 - UI: the Duration card shows "Suggested: N weeks with CUPED (variance −X%). Without CUPED: M weeks."
 - Validation (decision 29): `calibration.py` predicts power with `sd_cuped` (ρ from the scenario's history). The Increase band becomes symmetric: detection within ±10 pp of predicted power.
 
-- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-24-cuped-power`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-24-cuped-power`.
+- [x] **Step 2: Write failing tests:**
   - `cuped_rho` on a synthetic DB where each customer's GP is identical in both windows is 1, and with no shared signal is near 0;
   - on the test DB, `suggest_duration(...).required_per_arm ≤ required_per_arm_plain` and `duration_days ≤ duration_days_plain`, with `required_per_arm == n_per_arm(sd_cuped, …)`;
   - the existing power tests still pass, with their expectations moved to the `_plain` fields where they pinned the old numbers;
   - the Duration card shows both durations.
-- [ ] **Step 3:** Run the tests. Expected: FAIL.
-- [ ] **Step 4:** Implement.
-- [ ] **Step 5:** Run `make test`, then `make validate`. Expected: PASS and all bands met; a missed band is a finding to explain in "Known deviations" (as in Task 16b). Commit the regenerated `Docs/engine-validation.*`. Update the README's power and validation lines. Commit with `feat(experiments): CUPED-aware power`.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement.
+- [x] **Step 5:** Run `make test`, then `make validate`. Expected: PASS and all bands met; a missed band is a finding to explain in "Known deviations" (as in Task 16b). Commit the regenerated `Docs/engine-validation.*`. Update the README's power and validation lines. Commit with `feat(experiments): CUPED-aware power`.
 
 ### Task 25: Churn-aware annualised impact
 

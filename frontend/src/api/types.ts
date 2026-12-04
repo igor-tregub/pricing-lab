@@ -195,6 +195,12 @@ export interface PowerSuggestion {
   baseline_gp_per_customer: number
   sd: number
   underpowered: boolean
+  /** Task 24 (decision 24); absent in readouts stored before it. */
+  rho?: number
+  variance_reduction?: number
+  sd_cuped?: number | null
+  duration_days_plain?: number | null
+  required_per_arm_plain?: number | null
 }
 
 export interface Estimate {
