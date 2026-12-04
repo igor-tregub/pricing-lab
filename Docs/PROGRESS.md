@@ -462,7 +462,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 25: Churn-aware annualised impact (2026-12-04)
 
-- **Branch / PR:** `task-25-annual-impact`, PR_LINK
+- **Branch / PR:** `task-25-annual-impact`, https://github.com/igor-tregub/pricing-lab/pull/7
 - **Built:**
   - `app/market/engine.py`: `simulate_totals`, the same draws as `simulate_days` but only per-customer totals (memory O(customers)).
   - `app/experiments/projection.py`: `project_annual` (two churn scenarios, each with a bootstrap CI), `season_factor` from history; `runner.py` adds each customer's active days, the season factor and the true 365-day effect; the readout adds `annual_impact` scaled to the whole segment and `true_annual_effect_per_customer`.

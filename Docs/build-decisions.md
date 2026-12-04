@@ -665,7 +665,7 @@ The power calculator plans with the CUPED variance and shows the plain plan next
 - If wrong: none.
 - Decided by: Claude.
 
-## [Task 25: Churn-aware annualised impact](superpowers/plans/2026-12-03-pricing-prototype.md#task-25-churn-aware-annualised-impact) · PR to follow
+## [Task 25: Churn-aware annualised impact](superpowers/plans/2026-12-03-pricing-prototype.md#task-25-churn-aware-annualised-impact) · [PR #7](https://github.com/igor-tregub/pricing-lab/pull/7)
 
 A 12-month GP impact projected from the test data, scaled to the whole segment, shown as a range between two churn scenarios, with the true 12-month effect in the ground truth (decisions 25, 26 and 31).
 
