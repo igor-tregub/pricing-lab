@@ -294,7 +294,9 @@ export default function StyleGuide() {
             {VERDICTS.map((v) => (
               <VerdictBadge key={v} verdict={v} />
             ))}
+            <VerdictBadge verdict="scale" untrusted />
           </div>
+          <p className="text-small text-ink-muted">With a failed trust check, the verdict is kept and marked untrusted.</p>
         </Card>
         <Card title="MetricCI (readout rows)" className="col-span-2">
           <div>

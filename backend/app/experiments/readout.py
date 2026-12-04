@@ -30,6 +30,7 @@ from app.experiments.analysis import (
 from app.experiments.models import CONTROL, ExperimentSpec
 from app.experiments.power import PowerSuggestion
 from app.experiments.runner import RunData
+from app.experiments.trust import TrustChecks, balance_check, srm_check
 
 ALPHA = 0.05
 METRICS = ("gp_per_customer", "send_rate", "churn_rate", "volume_per_customer", "revenue_per_customer")
@@ -108,6 +109,7 @@ class Readout(BaseModel):
     ground_truth: GroundTruth
     params_version: int
     power: PowerSuggestion | None
+    trust: TrustChecks | None = None  # absent in readouts stored before Task 23
 
 
 def _gp_estimate(pair: pd.DataFrame, arm: str, seed: int, level: float = 1 - ALPHA) -> Estimate:
@@ -199,6 +201,8 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
         .reset_index()
     )
     arms = [CONTROL, *(v.name for v in spec.variants)]
+    n_by_arm = {a: int((m["arm"] == a).sum()) for a in arms}
+    trust = TrustChecks(srm=srm_check(n_by_arm, spec.arm_shares()), balance=balance_check(m, arms, spec.seed * 10_000 + 900))
     by_arm = m.groupby("arm")
     sens = pd.Series(run.sensitivity).rename_axis("customer_id").rename("s").reset_index()
     sens = sens.merge(run.assignment[["customer_id", "arm"]], on="customer_id").groupby("arm")["s"].mean()
@@ -207,7 +211,7 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
         duration_days=d,
         segment_member_total=run.segment_member_total,
         eligible_share=spec.eligible_share,
-        n_by_arm={a: int((m["arm"] == a).sum()) for a in arms},
+        n_by_arm=n_by_arm,
         baseline_gp_per_customer=baseline_gp,
         variants=variants,
         daily=[DailyPoint(**r) for r in daily.to_dict("records")],
@@ -228,4 +232,5 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
         ),
         params_version=run.params_version,
         power=run.power,
+        trust=trust,
     )

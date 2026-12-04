@@ -631,3 +631,18 @@ Two fixes from the [best-practice assessment](Pricing%20Experiments%20-%20Best%2
 - Why: readouts are stored and never recomputed (decision 16), so readouts from before this fix have no level and were 95%; the default keeps them valid and labelled correctly.
 - If wrong: none; stored verdicts from before the fix keep the old rule, by design.
 - Decided by: Claude.
+
+## [Task 23: Trust checks on the readout](superpowers/plans/2026-12-03-pricing-prototype.md#task-23-trust-checks-on-the-readout) · PR to follow
+
+A "Trust checks" card on every new readout: a sample ratio check and a pre-period balance check (decision 23).
+
+**D93. The failed-split warning reuses the existing danger `Alert`; the only new pattern is the "Untrusted" mark on `VerdictBadge`, added to the style guide.**
+- Why: the banner is an alert like the readout's other warnings, so a separate component would duplicate `Alert`.
+- If wrong: none; a dedicated banner can replace it later.
+- Decided by: Claude.
+
+**D94. The balance check uses the same pre-period as CUPED (the D days before the test) and the readout's bootstrap at 95%, not corrected for the number of variants.**
+- Why: it is information only (decision 23); a correction would hide differences worth a look.
+- If wrong: with three variants and two metrics, one of six rows may show a difference by chance; the card says so.
+- Decided by: Claude.
+

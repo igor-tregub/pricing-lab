@@ -134,6 +134,12 @@ export function decimal(x: number, dp = 2): string {
   return `${signOf(r, false)}${f.format(Math.abs(r))}`
 }
 
+/** A p-value: 1 → "p = 1.00", 0.0423 → "p = 0.042", below 0.001 → "p < 0.001" */
+export function pValue(p: number): string {
+  if (p < 0.001) return 'p < 0.001'
+  return `p = ${p < 0.1 ? p.toFixed(3) : p.toFixed(2)}`
+}
+
 /** A confidence level, 95% when unknown: 0.975 → "97.5% CI", 0.95 → "95% CI" */
 export function ciLevel(level: number | undefined): string {
   return `${String(round((level ?? 0.95) * 100, 1))}% CI`

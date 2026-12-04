@@ -130,3 +130,11 @@ def test_variant_intervals_are_corrected_for_the_number_of_variants(conn):
 def test_one_variant_keeps_95_percent(readout):
     r, _ = readout
     assert {e.level for e in r.variants[0].metrics.values()} == {0.95}
+
+
+def test_trust_checks_pass_for_a_real_run(readout):
+    r, _ = readout
+    assert r.trust is not None and r.trust.srm.ok
+    assert sum(r.trust.srm.expected_by_arm.values()) == pytest.approx(sum(r.n_by_arm.values()))
+    assert {(b.arm, b.metric) for b in r.trust.balance} == {("A", "gp_per_customer"), ("A", "send_rate")}
+    assert Readout.model_validate_json(r.model_dump_json()).trust == r.trust

@@ -55,6 +55,7 @@ Every random draw is taken in a fixed order that doesn't depend on price (common
   - **Scale:** GP is clearly up by at least the MDE, and every pre-registered guardrail is shown to stay within its limit (non-inferiority: the harmful end of its interval is inside the limit).
   - **Hold:** the effect is clearly smaller than the MDE either way.
   - **Unclear:** anything else.
+- **Trust checks:** every readout opens with a sample ratio check (customers per arm against the planned split, chi-squared, failing below p = 0.001) and a pre-period balance check. A failed split check shows a warning and marks the verdict untrusted.
 - **Also on the readout:** annualised GP impact; daily charts; per-corridor and per-segment breakdowns, marked **exploratory**; a before/after panel, marked **secondary**; and the ground truth behind a toggle.
 
 ## Engine validation
