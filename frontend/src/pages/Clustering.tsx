@@ -16,13 +16,25 @@ import {
   ZAxis,
 } from 'recharts'
 import { api, ApiError } from '../api/client'
-import type { Attributes, ClusterProfile, ClusterRun, ElbowPoint, ProposedRules, Segment } from '../api/types'
-import { Alert, Badge, Button, Card, Field, PageHeader, Select } from '../components/ui'
+import type { Attributes, ClusterAttribute, ClusterProfile, ClusterRun, ElbowPoint, ProposedRules, Segment } from '../api/types'
+import { Alert, Badge, Button, Card, CheckboxGroup, Field, PageHeader, Select } from '../components/ui'
 import { corridor, count, decimal, money, pct, wholePct } from '../lib/format'
 import { describeRules } from '../lib/rules'
 import { COLORS, SEGMENT_COLORS, SEGMENT_FILL_OPACITY } from '../lib/tokens'
 
 const KS = [2, 3, 4, 5, 6, 7, 8]
+const GROUP_TITLES: Record<ClusterAttribute['group'], string> = { behaviour: 'Behaviour', demographics: 'Demographics' }
+const ALGORITHM_NOTE = {
+  'k-means': 'numbers only',
+  'k-modes': 'categories only',
+  'k-prototypes': 'numbers and categories',
+} as const
+
+/** Numbers only → k-means, categories only → k-modes, both → k-prototypes (decision 32). */
+function algorithmOf(selected: string[], list: ClusterAttribute[]): keyof typeof ALGORITHM_NOTE {
+  const kinds = new Set(list.filter((a) => selected.includes(a.name)).map((a) => a.kind))
+  return kinds.size === 2 ? 'k-prototypes' : kinds.has('category') ? 'k-modes' : 'k-means'
+}
 
 function colorOf(cluster: number): string {
   return SEGMENT_COLORS[cluster % SEGMENT_COLORS.length]
@@ -124,34 +136,69 @@ function ProfileCard({ profile, proposal, runId, attrs }: { profile: ClusterProf
 
 export default function Clustering() {
   const [k, setK] = useState(4)
-  const [runK, setRunK] = useState<number | null>(null)
+  const [picked, setPicked] = useState<string[] | null>(null) // null until the user changes it: all attributes
 
   const attrs = useQuery({ queryKey: ['attributes'], queryFn: () => api.get<Attributes>('/api/segments/attributes') })
-  const elbow = useQuery({
-    queryKey: ['elbow'],
-    queryFn: () => api.post<ElbowPoint[]>('/api/clustering/elbow', {}),
-    staleTime: Infinity,
-  })
-  const run = useQuery({
-    queryKey: ['cluster-run', runK],
-    queryFn: () => api.post<ClusterRun>('/api/clustering/run', { k: runK }),
-    enabled: runK !== null,
-    staleTime: Infinity,
-  })
+  const list = useQuery({ queryKey: ['cluster-attributes'], queryFn: () => api.get<ClusterAttribute[]>('/api/clustering/attributes') })
+  // Mutations, not queries: nothing is cached, and a new selection starts from a clean page (decision 32).
+  const elbow = useMutation({ mutationFn: (attributes: string[]) => api.post<ElbowPoint[]>('/api/clustering/elbow', { attributes }) })
+  const run = useMutation({ mutationFn: (body: { k: number; attributes: string[] }) => api.post<ClusterRun>('/api/clustering/run', body) })
   const r = run.data
+
+  const all = list.data?.map((a) => a.name) ?? []
+  const selected = picked ?? all
+  const labelOf = (name: string) => attrs.data?.[name]?.label ?? name
+  const groups = (Object.keys(GROUP_TITLES) as ClusterAttribute['group'][]).map((g) => ({
+    title: GROUP_TITLES[g],
+    options: (list.data ?? []).filter((a) => a.group === g).map((a) => ({ value: a.name, label: labelOf(a.name) })),
+  }))
+  const select = (next: string[]) => {
+    setPicked(next)
+    elbow.reset()
+    run.reset()
+  }
+  const none = selected.length === 0
+  const algo = list.data && !none ? algorithmOf(selected, list.data) : null
 
   return (
     <>
       <PageHeader title="Clustering" />
 
-      <Card title="1. How many clusters?">
+      <Card title="1. Attributes">
         <p className="text-control text-ink-muted">
-          k-prototypes on behaviour and demographics. The cost falls as k grows; pick the k where it stops falling much (the elbow).
+          Choose what the customers are grouped on. Numbers only use k-means, categories only k-modes, a mix k-prototypes.
         </p>
-        {elbow.isLoading && <Alert tone="info" title="Working out the elbow…">This fits seven clusterings and can take about 30 seconds.</Alert>}
+        {list.isError && <Alert tone="danger" title="The attributes failed to load." />}
+        {list.data && (
+          <CheckboxGroup
+            label="Attributes"
+            groups={groups}
+            presets={[{ label: 'Behaviour only', values: list.data.filter((a) => a.group === 'behaviour').map((a) => a.name) }]}
+            value={selected}
+            onChange={select}
+            hint={none ? 'Select at least one attribute.' : `${selected.length} selected: ${algo} (${ALGORITHM_NOTE[algo!]}).`}
+          />
+        )}
+      </Card>
+
+      <Card title="2. How many clusters?">
+        <p className="text-control text-ink-muted">
+          Optional: the elbow chart fits k = 2 to 8 on the selected attributes. The cost falls as k grows; pick the k where it stops
+          falling much (the elbow).
+        </p>
+        <div>
+          <Button onClick={() => elbow.mutate(selected)} disabled={none || !list.data || elbow.isPending}>
+            {elbow.isPending ? 'Working out the elbow…' : 'Show elbow chart'}
+          </Button>
+        </div>
+        {elbow.isPending && (
+          <Alert tone="info" title="Working out the elbow…">
+            {algo === 'k-prototypes' ? 'A mix of numbers and categories takes about 30 seconds.' : 'This takes a few seconds.'}
+          </Alert>
+        )}
         {elbow.isError && <Alert tone="danger" title="The elbow chart failed to load." />}
         {elbow.data && (
-          <div className="h-56">
+          <div className="h-56" role="img" aria-label="Elbow chart: clustering cost by number of clusters">
             <ResponsiveContainer>
               <LineChart data={elbow.data} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
                 <CartesianGrid stroke={COLORS.line} vertical={false} />
@@ -172,10 +219,14 @@ export default function Clustering() {
             onChange={(e) => setK(Number(e.target.value))}
             options={KS.map((x) => ({ value: String(x), label: String(x) }))}
           />
-          <Button variant="primary" onClick={() => setRunK(k)} disabled={run.isFetching}>
-            {run.isFetching ? 'Clustering…' : 'Run clustering'}
+          <Button variant="primary" onClick={() => run.mutate({ k, attributes: selected })} disabled={none || !list.data || run.isPending}>
+            {run.isPending ? 'Clustering…' : 'Run clustering'}
           </Button>
-          {run.isFetching && <span className="text-control text-ink-muted">About 10 seconds for 50,000 customers.</span>}
+          {run.isPending && (
+            <span className="text-control text-ink-muted">
+              {algo === 'k-prototypes' ? 'About 10 seconds for 50,000 customers.' : 'A few seconds.'}
+            </span>
+          )}
         </div>
       </Card>
 
@@ -183,9 +234,13 @@ export default function Clustering() {
 
       {r && (
         <>
-          <Card title={`2. Map of ${r.k} clusters`}>
+          <Card title={`3. Map of ${r.k} clusters`}>
             <p className="text-control text-ink-muted">
-              A sample of customers projected to two dimensions (PCA). Nearby points are similar; the axes have no units.
+              {r.algorithm} on {r.attributes.length} attributes: {r.attributes.map(labelOf).join(', ')}.
+            </p>
+            <p className="text-control text-ink-muted">
+              A sample of customers projected to two dimensions (PCA) using those attributes. Nearby points are similar; the axes have
+              no units.
             </p>
             <div className="h-80">
               <ResponsiveContainer>

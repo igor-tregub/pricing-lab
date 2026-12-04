@@ -54,3 +54,42 @@ def test_project_2d(planted):
 def test_feature_lists():
     assert NUMERIC == ["age", "monthly_income_eur", "avg_amount_eur", "freq_per_month", "days_since_last", "tenure_days", "gp_90d_eur"]
     assert CATEGORICAL == ["gender", "nationality", "send_country", "corridor_id"]
+
+
+BEHAVIOUR = ["avg_amount_eur", "freq_per_month", "days_since_last", "tenure_days", "gp_90d_eur"]
+
+
+def test_groups_cover_every_attribute_once():
+    from app.clustering.kproto import GROUPS
+
+    assert GROUPS["behaviour"] == BEHAVIOUR
+    assert sorted(GROUPS["behaviour"] + GROUPS["demographics"]) == sorted(NUMERIC + CATEGORICAL)
+
+
+def test_algorithm_follows_the_attribute_kinds():
+    from app.clustering.kproto import algorithm
+
+    assert algorithm(["age", "gp_90d_eur"]) == "k-means"
+    assert algorithm(["gender", "corridor_id"]) == "k-modes"
+    assert algorithm(["age", "gender"]) == "k-prototypes"
+    assert algorithm(None) == "k-prototypes"
+
+
+def test_numbers_only_recovers_planted_groups(planted):
+    r = fit_clusters(planted, k=3, sample=1000, attributes=BEHAVIOUR)
+    assert r.algorithm == "k-means"
+    assert adjusted_rand_score(planted["group"], r.labels) > 0.8
+    assert set(r.centroids[0]) == {"cluster", *BEHAVIOUR}
+
+
+def test_categories_only_recovers_planted_groups(planted):
+    r = fit_clusters(planted, k=3, sample=1000, attributes=["corridor_id", "nationality"])
+    assert r.algorithm == "k-modes"
+    assert adjusted_rand_score(planted["group"], r.labels) > 0.8
+
+
+def test_elbow_and_map_on_a_selection(planted):
+    e = elbow(planted, ks=range(2, 5), sample=1000, attributes=["gender"])
+    assert [x["k"] for x in e] == [2, 3, 4]
+    labels = fit_clusters(planted, k=3, sample=1000, attributes=["age"]).labels
+    assert len(project_2d(planted, labels, sample=300, attributes=["age"])) == 300

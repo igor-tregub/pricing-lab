@@ -11,7 +11,9 @@ import pandas as pd
 from pydantic import BaseModel
 from sklearn.tree import DecisionTreeClassifier
 
-from app.clustering.kproto import CATEGORICAL, NUMERIC
+from collections.abc import Iterable
+
+from app.clustering.kproto import split
 from app.segments.rules import Rule
 
 SEP = "="  # one-hot column name: "<attribute>=<value>"
@@ -30,10 +32,12 @@ def _two_sig_figs(x: float) -> float:
     return float(round(x, 1 - int(math.floor(math.log10(abs(x))))))
 
 
-def _design(features: pd.DataFrame) -> pd.DataFrame:
+def _design(features: pd.DataFrame, num: list[str], cat: list[str]) -> pd.DataFrame:
     """Raw numerics (thresholds stay in the units a PM reads) plus one-hot categoricals."""
-    onehot = pd.get_dummies(features[CATEGORICAL].astype(str), prefix_sep=SEP, dtype=float)
-    return pd.concat([features[NUMERIC].astype(float).reset_index(drop=True), onehot.reset_index(drop=True)], axis=1)
+    parts = [features[num].astype(float).reset_index(drop=True)]
+    if cat:
+        parts.append(pd.get_dummies(features[cat].astype(str), prefix_sep=SEP, dtype=float).reset_index(drop=True))
+    return pd.concat(parts, axis=1)
 
 
 def _leaf_path(tree, leaf: int) -> list[tuple[int, float, bool]]:
@@ -52,7 +56,7 @@ def _leaf_path(tree, leaf: int) -> list[tuple[int, float, bool]]:
     return path[::-1]
 
 
-def _to_rules(path: list[tuple[int, float, bool]], columns: list[str]) -> list[Rule]:
+def _to_rules(path: list[tuple[int, float, bool]], columns: list[str], num: list[str], cat: list[str]) -> list[Rule]:
     """Turn a tree path into AND rules, keeping one bound per attribute and direction."""
     lower: dict[str, float] = {}  # attribute > value (keep the largest)
     upper: dict[str, float] = {}  # attribute <= value (keep the smallest)
@@ -74,12 +78,12 @@ def _to_rules(path: list[tuple[int, float, bool]], columns: list[str]) -> list[R
                 upper[col] = min(upper.get(col, math.inf), v)
 
     rules: list[Rule] = []
-    for attr in NUMERIC:
+    for attr in num:
         if attr in lower:
             rules.append(Rule(attribute=attr, op="gt", value=lower[attr]))
         if attr in upper:
             rules.append(Rule(attribute=attr, op="lte", value=upper[attr]))
-    for attr in CATEGORICAL:
+    for attr in cat:
         if attr in eq:  # an equality makes any "not equal" on the same attribute redundant
             rules.append(Rule(attribute=attr, op="eq", value=eq[attr]))
         else:
@@ -102,9 +106,15 @@ def _matches(features: pd.DataFrame, rules: list[Rule]) -> np.ndarray:
     return mask
 
 
-def propose_rules(features: pd.DataFrame, labels: np.ndarray, cluster: int, max_depth: int = 3) -> ProposedRules:
-    """Rules for one cluster from a one-vs-rest tree: the leaf predicting the cluster with the highest F1."""
-    x = _design(features)
+def propose_rules(
+    features: pd.DataFrame, labels: np.ndarray, cluster: int, max_depth: int = 3, attributes: Iterable[str] | None = None
+) -> ProposedRules:
+    """Rules for one cluster from a one-vs-rest tree: the leaf predicting the cluster with the highest F1.
+
+    The tree sees only the selected attributes (None = all), so the rules describe what defined the cluster.
+    """
+    num, cat = split(attributes)
+    x = _design(features, num, cat)
     y = np.asarray(labels) == cluster
     tree = DecisionTreeClassifier(max_depth=max_depth, min_samples_leaf=50, class_weight="balanced", random_state=0)
     tree.fit(x.to_numpy(), y)
@@ -124,7 +134,7 @@ def propose_rules(features: pd.DataFrame, labels: np.ndarray, cluster: int, max_
         if f1 > best_f1:
             best, best_f1 = int(leaf), f1
 
-    rules = _to_rules(_leaf_path(t, best), list(x.columns)) if best is not None else []
+    rules = _to_rules(_leaf_path(t, best), list(x.columns), num, cat) if best is not None else []
     # Score the rounded rules themselves: they are what the saved segment will use.
     match = _matches(features.reset_index(drop=True), rules)
     tp = int((match & y).sum())

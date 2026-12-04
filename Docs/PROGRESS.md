@@ -488,5 +488,18 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Browser check** (a copy of the 50k database): the card, chart, true curve and best prices render; the CI column now names its level (98.3% with three variants).
 - **Deviations:** none; see D102–D105. The readout screenshot in the README was not retaken.
 - **Open issues:** none.
-- **Next:** none in the plan. Tasks 23–26 are complete.
+- **Next:** Task 27, clustering attributes (added after the plan was complete).
 
+## Task 27: Clustering attribute selector and on-demand elbow (2026-12-04)
+
+- **Branch / PR:** `task-27-cluster-attributes`, https://github.com/igor-tregub/pricing-lab/pull/10
+- **Built:**
+  - `app/clustering/kproto.py`: `GROUPS` (behaviour, demographics), `algorithm` and one model wrapper over k-means, k-modes and k-prototypes; `elbow`, `fit_clusters`, `project_2d` and `describe.propose_rules` take the selected attributes.
+  - `app/clustering/api.py`: `GET /api/clustering/attributes`; `attributes` on elbow and run (422 when empty, unknown or repeated); the elbow is no longer cached; runs return `algorithm` and `attributes`, and a saved segment's `source_meta` records them.
+  - Clustering page: step 1 "Attributes" with a new `CheckboxGroup` (in `components/ui` and the style guide), "All" and "Behaviour only" presets; a "Show elbow chart" button; changing the selection clears the chart and results; the map card names the algorithm and attributes.
+- **Tests:** backend 267 passed (10 new); frontend 65 passed (4 new); build clean.
+- **Timing** (50k customers): elbow / run at k = 4: k-prototypes (all 11) 28.7 s / 10.9 s, k-means (behaviour) 0.1 s / 0.2 s, k-modes (four categories) 0.6 s / 0.4 s.
+- **Browser check** (your database): no elbow request on load; "Behaviour only" → k-means, elbow chart, 4 clusters whose rules use behaviour attributes only; ticking Age cleared the chart and results.
+- **Deviations:** none; see D106–D110. The clustering screenshot in the README was not retaken.
+- **Open issues:** none.
+- **Next:** none in the plan.

@@ -316,10 +316,20 @@ export interface ProposedRules {
   member_count: number
 }
 
+export type ClusterAlgorithm = 'k-means' | 'k-modes' | 'k-prototypes'
+
+export interface ClusterAttribute {
+  name: string
+  group: 'behaviour' | 'demographics'
+  kind: 'number' | 'category'
+}
+
 export interface ClusterRun {
   run_id: string
   k: number
   seed: number
+  attributes: string[]
+  algorithm: ClusterAlgorithm
   profiles: ClusterProfile[]
   projection: { x: number; y: number; cluster: number }[]
   proposed: ProposedRules[]
