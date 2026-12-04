@@ -228,6 +228,13 @@ export interface Readout {
   }
   params_version: number
   power: PowerSuggestion | null
+  /** Absent in readouts stored before Task 23. */
+  trust?: TrustChecks
+}
+
+export interface TrustChecks {
+  srm: { expected_by_arm: Record<string, number>; chi2: number; p_value: number; ok: boolean }
+  balance: { arm: string; metric: 'gp_per_customer' | 'send_rate'; diff: number; rel: number; ci_low: number; ci_high: number }[]
 }
 
 // --- Clustering (Tasks 19–20) ---

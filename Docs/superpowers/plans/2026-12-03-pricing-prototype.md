@@ -1068,15 +1068,15 @@ A production readout opens with checks that the experiment ran as designed. Assi
   - `Readout.trust: TrustChecks(srm: SrmCheck, balance: list[BalanceRow]) | None`.
 - UI: a "Trust checks" card above the variant cards: the planned vs observed split with the p-value, and the pre-period balance table labelled "Information only: with several metrics, some differ by chance". When `srm.ok` is false: a red banner at the top ("The split doesn't match the plan. Don't trust this result until the cause is found.") and the verdict badge shows "untrusted" next to the verdict; the verdict itself is unchanged (decision 23).
 
-- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-23-trust-checks`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-23-trust-checks`.
+- [x] **Step 2: Write failing tests:**
   - `srm_check({"control": 5000, "A": 5000}, {"control": 0.5, "A": 0.5})` has `p_value == 1` and `ok`; `{"control": 5200, "A": 4800}` at 50/50 is not `ok` (p ≈ 6e-5); a 25/25/50 plan matched within rounding is `ok`;
   - `balance_check` on a frame where both arms have the same pre-period values gives `diff == 0` for both metrics; it returns one row per variant and metric;
   - a real readout (the `test_readout.py` fixture) has `trust.srm.ok` true, and the readout JSON round-trips;
   - the page shows the card, hides it for a readout without `trust`, and shows the banner and "untrusted" mark when `srm.ok` is false.
-- [ ] **Step 3:** Run `cd backend && uv run pytest tests/experiments/test_trust.py -v` and `cd frontend && npx vitest run src/pages/ExperimentReadout.test.tsx`. Expected: FAIL.
-- [ ] **Step 4:** Implement. Any new UI pattern (the banner) goes into `components/ui` and the style guide first.
-- [ ] **Step 5:** Run `make test` and `cd frontend && npm run build`. Expected: PASS. Commit with `feat(experiments): trust checks on the readout`.
+- [x] **Step 3:** Run `cd backend && uv run pytest tests/experiments/test_trust.py -v` and `cd frontend && npx vitest run src/pages/ExperimentReadout.test.tsx`. Expected: FAIL.
+- [x] **Step 4:** Implement. Any new UI pattern (the banner) goes into `components/ui` and the style guide first.
+- [x] **Step 5:** Run `make test` and `cd frontend && npm run build`. Expected: PASS. Commit with `feat(experiments): trust checks on the readout`.
 
 ### Task 24: CUPED-aware power
 

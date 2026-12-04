@@ -13,6 +13,7 @@ import {
   money,
   pct,
   pp,
+  pValue,
   signedBps,
   signedMoney,
   wholePct,
@@ -90,6 +91,11 @@ describe('experiment formats', () => {
     expect(signedNumber(0.523)).toBe('+0.52')
     expect(signedNumber(-1.5, 1)).toBe('−1.5')
     expect(signedNumber(0.001)).toBe('0.00')
+  })
+  it('pValue', () => {
+    expect(pValue(1)).toBe('p = 1.00')
+    expect(pValue(0.0423)).toBe('p = 0.042')
+    expect(pValue(0.00006)).toBe('p < 0.001')
   })
   it('ciLevel', () => {
     expect(ciLevel(0.95)).toBe('95% CI')

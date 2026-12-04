@@ -434,3 +434,15 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Built:** Tasks 23–26 in the plan (trust checks, CUPED-aware power, churn-aware annualised impact, price elasticity and GP curve), from recommendations 5, 6, 8 and 10 of the best-practice assessment; decisions 23–30 in the decision log.
 - **Tests:** docs only.
 - **Next:** Task 23, Trust checks on the readout. First step: `git switch -c task-23-trust-checks` from an up-to-date `main`.
+
+## Task 23: Trust checks on the readout (2026-12-04)
+
+- **Branch / PR:** `task-23-trust-checks`, https://github.com/igor-tregub/pricing-lab/pull/5
+- **Built:**
+  - `app/experiments/trust.py`: `srm_check` (chi-squared of customers per arm against the planned split, fails below p = 0.001) and `balance_check` (pre-period GP and send rate, variant vs control, 95% bootstrap); `Readout.trust`, optional so stored readouts still load.
+  - Readout page: a "Trust checks" card (planned vs observed split with the p-value; pre-period balance, information only); a danger banner and an "Untrusted" mark on the verdict when the split check fails. `pValue` formatter; the untrusted badge in the style guide.
+- **Tests:** backend 229 passed (6 new); frontend 50 passed (4 new: three page tests, `pValue`); build clean; lint has the 2 existing warnings.
+- **Browser check** (a copy of the 50k database, so nothing was saved to yours): segment "UK all", +15 bps, 28 days; the card shows the split matching the plan (p = 0.98; 14,192 vs 14,187 against 14,190 each) and both pre-period differences with CIs containing 0.
+- **Deviations:** none; see D93–D94.
+- **Open issues:** assignment is deterministic, so the split check can't fail in this app today; its failure path is covered by unit and page tests.
+- **Next:** Task 24, CUPED-aware power. First step: `git switch -c task-24-cuped-power` from an up-to-date `main`.

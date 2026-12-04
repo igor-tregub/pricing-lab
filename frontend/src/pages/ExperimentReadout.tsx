@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api/client'
-import type { Estimate, Experiment, MetricKey, Readout, Segment, Verdict } from '../api/types'
+import type { Estimate, Experiment, MetricKey, Readout, Segment, TrustChecks, Verdict } from '../api/types'
 import { MetricCI, type MetricUnit } from '../components/MetricCI'
 import { VerdictBadge } from '../components/VerdictBadge'
 import { Alert, Badge, Button, Card, PageHeader, Stat } from '../components/ui'
@@ -18,9 +18,12 @@ import {
   effect,
   interval,
   money,
+  numInterval,
   pct,
+  pValue,
   signedBps,
   signedMoney,
+  signedNumber,
 } from '../lib/format'
 import { ARM_COLORS, COLORS } from '../lib/tokens'
 
@@ -98,6 +101,73 @@ function Exploratory() {
 const TH = 'label px-3 py-2 text-left'
 const TD = 'px-3 py-2'
 
+function TrustCard({ trust, nByArm }: { trust: TrustChecks; nByArm: Record<string, number> }) {
+  const arms = Object.keys(trust.srm.expected_by_arm)
+  const armName = (a: string) => (a === 'control' ? 'Control' : a)
+  return (
+    <Card title="Trust checks">
+      <p className="text-body">
+        {trust.srm.ok ? (
+          <Badge tone="success">Split matches the plan</Badge>
+        ) : (
+          <Badge tone="danger">Split doesn't match the plan</Badge>
+        )}{' '}
+        <span className="text-ink-muted">
+          Chi-squared test of customers per arm against the planned split, {pValue(trust.srm.p_value)}; it fails below p = 0.001.
+        </span>
+      </p>
+      <div className="overflow-x-auto rounded-control border border-line">
+        <table className="w-full text-body">
+          <thead className="bg-canvas">
+            <tr>
+              <th className={TH}>Arm</th>
+              <th className={`${TH} text-right`}>Planned</th>
+              <th className={`${TH} text-right`}>Observed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {arms.map((a) => (
+              <tr key={a} className="border-t border-line">
+                <td className={`${TD} font-medium`}>{armName(a)}</td>
+                <td className={`${TD} text-right`}>{count(trust.srm.expected_by_arm[a])}</td>
+                <td className={`${TD} text-right`}>{count(nByArm[a] ?? 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3 className="text-body font-semibold">Before the test: did the arms look alike?</h3>
+      <p className="text-small text-ink-muted">
+        Information only: each variant vs control over the same number of days before the test, with 95% intervals. With several metrics, some differ by chance.
+      </p>
+      <div className="overflow-x-auto rounded-control border border-line">
+        <table className="w-full text-body">
+          <thead className="bg-canvas">
+            <tr>
+              <th className={TH}>Variant</th>
+              <th className={TH}>Metric</th>
+              <th className={`${TH} text-right`}>Difference</th>
+              <th className={`${TH} text-right`}>95% CI</th>
+            </tr>
+          </thead>
+          <tbody>
+            {trust.balance.map((b) => (
+              <tr key={`${b.arm}-${b.metric}`} className="border-t border-line">
+                <td className={`${TD} font-medium`}>{b.arm}</td>
+                <td className={TD}>{b.metric === 'gp_per_customer' ? 'GP per customer' : 'Transfers per customer per 30 days'}</td>
+                <td className={`${TD} text-right`}>{b.metric === 'gp_per_customer' ? signedMoney(b.diff) : signedNumber(b.diff)}</td>
+                <td className={`${TD} whitespace-nowrap text-right text-ink-muted`}>
+                  {b.metric === 'gp_per_customer' ? interval(b.ci_low, b.ci_high) : numInterval(b.ci_low, b.ci_high)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
+}
+
 export default function ExperimentReadout() {
   const { id } = useParams()
   const [truth, setTruth] = useState(false)
@@ -148,6 +218,12 @@ export default function ExperimentReadout() {
         status={<Badge tone="info">Completed{exp.data.run_at ? ` · ${day(exp.data.run_at.slice(0, 10))}` : ''}</Badge>}
       />
 
+      {r.trust && !r.trust.srm.ok && (
+        <Alert tone="danger" title="The split doesn't match the plan.">
+          Don't trust this result until the cause is found: the assignment or the data may be broken.
+        </Alert>
+      )}
+
       <Card title="Pre-registration">
         <dl className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-3 text-body">
           <div className="col-span-full">
@@ -197,8 +273,10 @@ export default function ExperimentReadout() {
         )}
       </Card>
 
+      {r.trust && <TrustCard trust={r.trust} nByArm={r.n_by_arm} />}
+
       {r.variants.map((v) => (
-        <Card key={v.arm} title={<span className="flex items-center gap-3">Variant {v.arm} vs control <VerdictBadge verdict={v.verdict} /></span>}>
+        <Card key={v.arm} title={<span className="flex items-center gap-3">Variant {v.arm} vs control <VerdictBadge verdict={v.verdict} untrusted={r.trust ? !r.trust.srm.ok : false} /></span>}>
           <p className="text-body text-ink-muted">{VERDICT_TEXT[v.verdict]}</p>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-6">
             <Stat
