@@ -37,3 +37,17 @@ Decisions settled while stress-testing `Pricing Prototype - PRD.md`. Where a dec
 20. Customers and Transfers are read-only, paginated, filterable lists, with a customer detail page. The default Pricing table is editable, with validation and no audit log. Data comes from a CLI seed script, plus a "regenerate with seed X" button. No authentication.
 21. **Stack:** FastAPI + DuckDB/SQLite (pandas, kmodes, numpy, scipy) backend; React + TypeScript (Vite) frontend with a chart library; one-command local run.
 22. **Showcase:** public GitHub repo with README, PRD, this decision log and the AI specs/CLAUDE.md in /docs, plus a hosted demo with seeded data preloaded.
+
+## Additions after the best-practice review (2026-12-04)
+
+Settled with the owner from recommendations 5, 6, 8 and 10 of `Pricing Experiments - Best Practice Assessment.md`. Built in Tasks 23–26 of the plan.
+
+23. **Trust checks:** every readout opens with a sample ratio check (chi-squared test of customers per arm against the planned split, failing below p = 0.001) and a pre-period balance check (GP and send rate per arm before the test, information only). A failed sample ratio check shows a warning banner and marks the verdict as untrusted; the verdict itself is kept.
+24. **CUPED-aware power:** the power calculator estimates from history how well the pre-period predicts the test period (ρ between two back-to-back windows) and plans with the variance shrunk by 1 − ρ². It suggests that shorter duration and shows the plain duration and the variance reduction next to it.
+25. **Annualised impact** (replaces the straight-line figure in decision 16): projected from the test data only, as a real team would. Each arm's GP per active customer per day and daily churn rate continue for 365 days; churned customers don't return; no new customers join. Shown with a bootstrap CI and scaled to every customer in the experiment's segments at launch, the population a rollout would reach.
+26. **True 12-month effect:** the ground-truth view adds each variant's true 365-day effect, from a simulation that keeps only per-customer totals, so the hosted demo's memory stays within its limit.
+27. **Price elasticity:** an arm's price change is the average relative change in its customers' total price (what the behaviour model reacts to). Each variant shows the elasticity of transfers (% change in transfers ÷ % change in price) with a CI.
+28. **GP curve:** with two or more variants, a quadratic fit of GP change against price change through control and the variants, with the best price and a bootstrap CI, shown only inside the tested range and marked exploratory. The ground-truth view adds the true curve and true best price.
+29. **Validation:** `make validate` also checks the CUPED-aware predicted power against detection and how often the 12-month projection's CI covers the true 12-month effect. Elasticity and the GP curve stay exploratory and aren't validated.
+30. **Delivery:** Tasks 23–26, one branch and pull request each, in the order of decisions 23, 24, 25–26 and 27–28.
+

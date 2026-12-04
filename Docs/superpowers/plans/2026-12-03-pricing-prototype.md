@@ -1048,6 +1048,116 @@ Page:
 - [x] **Step 4:** Add `render.yaml` (Docker web service on the free tier). The owner deploys from their Render account. If the free tier's memory can't hold 50k customers, set `PRICING_N_CUSTOMERS=20000` and say so in the README.
 - [x] **Step 5:** Run `make test` and the Playwright test. Expected: all pass. Commit with `chore: docker, deploy, README`.
 
+
+## Additions after the best-practice review (Tasks 23–26)
+
+These come from recommendations 5, 6, 8 and 10 of `Docs/Pricing Experiments - Best Practice Assessment.md`, settled with the owner on 2026-12-04 (decision log 23–30). Work them in order, one branch and PR each, with the same workflow as every other task. Stored readouts are never recomputed (decision 16), so every new readout field is optional in the frontend types and its section is hidden when it is missing.
+
+### Task 23: Trust checks on the readout
+
+A production readout opens with checks that the experiment ran as designed. Assignment here is deterministic, so the sample ratio check always passes today; it is built and tested on its own so the practice is visible and a future change can't break the split silently.
+
+**Files:**
+- Create: `backend/app/experiments/trust.py`. Test: `backend/tests/experiments/test_trust.py`
+- Modify: `backend/app/experiments/readout.py` (a `trust` block), `frontend/src/api/types.ts`, `frontend/src/pages/ExperimentReadout.tsx`, `frontend/src/components/VerdictBadge.tsx` (an "untrusted" mark); test the page in `frontend/src/pages/ExperimentReadout.test.tsx` (new)
+
+**Interfaces:**
+- Produces:
+  - `srm_check(n_by_arm: dict[str, int], planned_shares: dict[str, float]) -> SrmCheck(expected_by_arm: dict[str, float], chi2: float, p_value: float, ok: bool)`: a chi-squared goodness-of-fit test (`scipy.stats.chisquare`) of the observed customers per arm against `total × share`; `ok` is `p_value ≥ 0.001`.
+  - `balance_check(m: pd.DataFrame, arms: list[str], seed: int) -> list[BalanceRow(arm, metric, diff, rel, ci_low, ci_high)]`: per variant vs control, the pre-period `gp_pre` and `send_rate_pre` compared with `bootstrap_diff` at 95% (an A/A on the pre-period). Information only.
+  - `Readout.trust: TrustChecks(srm: SrmCheck, balance: list[BalanceRow]) | None`.
+- UI: a "Trust checks" card above the variant cards: the planned vs observed split with the p-value, and the pre-period balance table labelled "Information only: with several metrics, some differ by chance". When `srm.ok` is false: a red banner at the top ("The split doesn't match the plan. Don't trust this result until the cause is found.") and the verdict badge shows "untrusted" next to the verdict; the verdict itself is unchanged (decision 23).
+
+- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-23-trust-checks`.
+- [ ] **Step 2: Write failing tests:**
+  - `srm_check({"control": 5000, "A": 5000}, {"control": 0.5, "A": 0.5})` has `p_value == 1` and `ok`; `{"control": 5200, "A": 4800}` at 50/50 is not `ok` (p ≈ 6e-5); a 25/25/50 plan matched within rounding is `ok`;
+  - `balance_check` on a frame where both arms have the same pre-period values gives `diff == 0` for both metrics; it returns one row per variant and metric;
+  - a real readout (the `test_readout.py` fixture) has `trust.srm.ok` true, and the readout JSON round-trips;
+  - the page shows the card, hides it for a readout without `trust`, and shows the banner and "untrusted" mark when `srm.ok` is false.
+- [ ] **Step 3:** Run `cd backend && uv run pytest tests/experiments/test_trust.py -v` and `cd frontend && npx vitest run src/pages/ExperimentReadout.test.tsx`. Expected: FAIL.
+- [ ] **Step 4:** Implement. Any new UI pattern (the banner) goes into `components/ui` and the style guide first.
+- [ ] **Step 5:** Run `make test` and `cd frontend && npm run build`. Expected: PASS. Commit with `feat(experiments): trust checks on the readout`.
+
+### Task 24: CUPED-aware power
+
+The readout uses CUPED, which narrows intervals by about 23% in the engine validation, but the power calculator plans with the plain variance, so suggested durations are longer than needed.
+
+**Files:**
+- Modify: `backend/app/experiments/power.py`, `backend/app/experiments/calibration.py`, `frontend/src/api/types.ts`, `frontend/src/pages/ExperimentEdit.tsx`. Test: `backend/tests/experiments/test_power.py`, `backend/tests/experiments/test_calibration.py`, `frontend/src/pages/ExperimentEdit.test.tsx`
+
+**Interfaces:**
+- Produces:
+  - `cuped_rho(conn, customer_ids: np.ndarray, days: int) -> float`: the correlation of per-customer GP between two back-to-back `days`-long windows of history ending today, (today − 2D, today − D] and (today − D, today]; 0 when either window has no variance.
+  - `suggest_duration` plans with `sd_cuped = sd × sqrt(1 − ρ²)`, with ρ from `cuped_rho` for each candidate D, and `alpha = 0.05 / variants` as now. `PowerSuggestion` gains `rho`, `variance_reduction` (= ρ²), `sd_cuped`, `duration_days_plain` and `required_per_arm_plain` (the old calculation, for comparison).
+- UI: the Duration card shows "Suggested: N weeks with CUPED (variance −X%). Without CUPED: M weeks."
+- Validation (decision 29): `calibration.py` predicts power with `sd_cuped` (ρ from the scenario's history). The Increase band becomes symmetric: detection within ±10 pp of predicted power.
+
+- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-24-cuped-power`.
+- [ ] **Step 2: Write failing tests:**
+  - `cuped_rho` on a synthetic DB where each customer's GP is identical in both windows is 1, and with no shared signal is near 0;
+  - on the test DB, `suggest_duration(...).required_per_arm ≤ required_per_arm_plain` and `duration_days ≤ duration_days_plain`, with `required_per_arm == n_per_arm(sd_cuped, …)`;
+  - the existing power tests still pass, with their expectations moved to the `_plain` fields where they pinned the old numbers;
+  - the Duration card shows both durations.
+- [ ] **Step 3:** Run the tests. Expected: FAIL.
+- [ ] **Step 4:** Implement.
+- [ ] **Step 5:** Run `make test`, then `make validate`. Expected: PASS and all bands met; a missed band is a finding to explain in "Known deviations" (as in Task 16b). Commit the regenerated `Docs/engine-validation.*`. Update the README's power and validation lines. Commit with `feat(experiments): CUPED-aware power`.
+
+### Task 25: Churn-aware annualised impact
+
+Today's annualised impact is `diff / D × 365 × eligible customers`: a point estimate with no range, scaled to the tested share only, and blind to churn building up after the test (assessment, step 4).
+
+**Files:**
+- Create: `backend/app/experiments/projection.py`. Test: `backend/tests/experiments/test_projection.py`
+- Modify: `backend/app/market/engine.py` (totals-only mode), `backend/app/experiments/runner.py` (per-customer active days; the 365-day truth), `backend/app/experiments/readout.py`, `backend/app/experiments/calibration.py`, `frontend/src/api/types.ts`, `frontend/src/pages/ExperimentReadout.tsx`. Tests: `backend/tests/market/test_engine.py`, `backend/tests/experiments/test_readout.py`, `backend/tests/experiments/test_calibration.py`
+
+**Interfaces:**
+- Produces:
+  - Engine: `simulate_totals(pop, start, days, rel_change, p, rng) -> TotalsResult(transfers: np.ndarray, amount: np.ndarray, churn_date: np.ndarray)`, per customer, drawing random numbers in exactly the same order as `simulate_days` (common random numbers), so its totals equal `simulate_days` aggregated per customer. GP per customer follows from the totals, because each customer pays one price: `transfers × (fee − cost_fixed) + amount × (fx_bps − cost_bps) / 10,000`. Memory stays O(customers), not O(transfers) (decision 26).
+  - `project_annual(m: pd.DataFrame, arm: str, days: int, horizon: int = 365, n_boot: int = 2000, seed: int = 0, level: float = 0.95) -> Projection(per_customer: Estimate, assumptions: list[str])`. Per arm, from the test data only: `g` = GP per active customer-day, `h` = churn events per active customer-day, `s0` = share of customers active at the start. Projected GP per customer over the horizon = `s0 × g × (1 − (1 − h)^horizon) / h` (`s0 × g × horizon` when `h = 0`). The estimate is variant minus control, with a percentile bootstrap CI resampling customers within each arm. `m` gains `active_days` (days alive and signed up during the test).
+  - `VariantResult.annual_impact: AnnualImpact(per_customer: Estimate, total_eur: float, total_ci_low: float, total_ci_high: float, population: int, assumptions: list[str])`, scaled to **every customer in the experiment's segments at launch** (`segment_member_total`; decision 25). `annualised_gp_impact_eur` stays for stored readouts.
+  - Assumptions, shown on the readout: each arm's daily churn rate from the test holds for the year; churned customers don't return; no new customers join; GP per active day stays at the test's average, including its seasonality.
+  - Ground truth: `GroundTruth.true_annual_effect_per_customer: dict[str, float]`: each variant's customers simulated with `simulate_totals` for 365 days at the variant price minus the same at the old price, same seed.
+  - The level follows the variant correction (D91): `1 − 0.05 / variants`.
+- UI: the "Annualised GP impact" stat shows the total with its CI and "if rolled out to all N customers in the segments", with the assumptions in a note; the ground-truth table gains "True 12-month effect".
+- Validation (decision 29): Increase and Cut runs also score how often the projection's CI covers the true 365-day effect per customer. Reported with a band of 85–98.5%. A miss is expected to come from the constant-churn assumption: price-sensitive customers leave first, so the survivors churn less than the test's average; explain it in "Known deviations" rather than tune it away. Budget: `make validate` stays under 5 minutes.
+
+- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-25-annual-impact`.
+- [ ] **Step 2: Write failing tests:**
+  - `simulate_totals` with the same seed equals `simulate_days` summed per customer (transfers, amount and churn dates) for a few hundred customers over 28 days, at a non-zero `rel_change`;
+  - `project_annual` on a hand-built frame: with no churn and `g` = €0.10 per day, the per-arm projection is €36.50 × `s0`; with `h = 0.01` it is `g × (1 − 0.99^365) / 0.01`; identical arms give an estimate of 0 with a CI containing 0;
+  - a real readout: `annual_impact.population == segment_member_total`, the CI contains the estimate, and `true_annual_effect_per_customer` has one entry per variant;
+  - the readout page shows the CI and the assumptions, and hides them for a stored readout without `annual_impact`.
+- [ ] **Step 3:** Run the tests. Expected: FAIL.
+- [ ] **Step 4:** Implement. Check the readout still builds in under 15 s and peaks below 450 MB on 50k customers, 84 days, three variants (Task 22's memory check).
+- [ ] **Step 5:** Run `make test`, `npm run build` and `make validate`; commit the regenerated report. Update the README's methodology. Commit with `feat(experiments): churn-aware annualised impact`.
+
+### Task 26: Price elasticity and the GP curve
+
+Several price points can tell the team where profit peaks, not only whether one price beats another (assessment, step 4).
+
+**Files:**
+- Create: `backend/app/experiments/elasticity.py`. Test: `backend/tests/experiments/test_elasticity.py`
+- Modify: `backend/app/experiments/runner.py` (keep each customer's `rel_change`; the true curve), `backend/app/experiments/readout.py`, `frontend/src/api/types.ts`, `frontend/src/pages/ExperimentReadout.tsx`, `frontend/src/lib/tokens.ts` if the chart needs a new colour
+
+**Interfaces:**
+- Produces:
+  - Price change of an arm, `x_a`: the mean over its customers of the relative change in total price at their median amount, the quantity the behaviour model reacts to (`runner.py` step 4); 0 for control (decision 27).
+  - `elasticity(send: Estimate, x: float) -> Estimate`: the relative change in send rate divided by `x`, CI ends divided by `x` and swapped when `x < 0`. Not defined (None) when `|x| < 0.5%`.
+  - `gp_curve(m: pd.DataFrame, x_by_arm: dict[str, float], n_boot: int = 1000, seed: int = 0) -> GpCurve | None` for two or more variants: fit `y = b·x + c·x²` by least squares, where `y` is each variant's relative GP change vs control (control is the origin); best price `x* = −b / 2c` when `c < 0`. Bootstrap customers within arms and refit for a percentile CI of `x*`. `GpCurve(points, b, c, best_x: float | None, best_ci: tuple[float, float] | None, in_range: bool)`; `best_x` is reported only when it lies within the tested range of `x` (including 0), otherwise `in_range` is false (decision 28).
+  - Ground truth (decision 28): `GroundTruth.true_curve: list[TruePoint(x, gp_rel)]` for x from −30% to +30% in 5% steps: every customer in the experiment simulated with `simulate_totals` for D days with fee and FX margin both scaled by `1 + x`, against x = 0, same seed; plus `true_best_x`.
+  - `Readout.price_response: PriceResponse(x_by_arm, elasticity_by_arm: dict[str, Estimate | None], curve: GpCurve | None) | None`.
+- UI: a "Price response" card, marked exploratory: per variant, its price change and transfer elasticity with CI; with two or more variants, a chart of GP change vs price change (points, the fitted curve, the best price with its CI, or "the best price lies beyond the tested range"). When the ground truth is revealed, the true curve and true best price are drawn on the same chart. Not added to `make validate` (decision 29).
+
+- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-26-price-response`.
+- [ ] **Step 2: Write failing tests:**
+  - `elasticity` of a −10% send-rate change at `x = +20%` is −0.5, with CI ends divided and swapped correctly for a negative `x`; None at `x = 0.1%`;
+  - `gp_curve` on synthetic arms built from `y = 0.5x − 2x²` recovers `b ≈ 0.5`, `c ≈ −2` and `best_x ≈ 12.5%` inside the range; with points all on a rising line, `in_range` is false and `best_x` is None; with one variant it returns None;
+  - a real three-variant readout (−15, +15, +30 bps) has `price_response.curve`, a true curve of 13 points with 0 at x = 0, and round-trips as JSON;
+  - the page shows the card, the chart only with two or more variants, and hides the card for a stored readout without it.
+- [ ] **Step 3:** Run the tests. Expected: FAIL.
+- [ ] **Step 4:** Implement. Re-check the 50k, 84-day, three-variant readout time and memory as in Task 25.
+- [ ] **Step 5:** Run `make test` and `npm run build`. Update the README's methodology and add the card to a screenshot if the readout screenshot is retaken. Commit with `feat(experiments): price elasticity and GP curve`.
+
 ---
 
 ## Self-review notes
@@ -1071,6 +1181,12 @@ Page:
   - 20 → T7/T8/T21
   - 21 → T1
   - 22 → T22
+  - 23 → T23
+  - 24 → T24
+  - 25–26 → T25
+  - 27–28 → T26
+  - 29 → T24/T25
+  - 30 → T23–T26
 - **Not built:** Customer, transfer and pricing screens have no create or delete actions (decision 20).
 - **Engine validation:** Task 16b scores the analysis against the simulator's ground truth over hundreds of seeded runs (A/A false positives, CI coverage, power, bias, CUPED gain). It runs with `make validate`, not in CI, and its report goes in `Docs/` and the README.
 - **Design system:** Task 1b fixes tokens, number formats and base components before any screen exists; Tasks 8, 11, 18 and 20 build on it, and `CLAUDE.md` forbids raw colours and ad-hoc formatting in pages.
