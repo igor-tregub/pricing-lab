@@ -16,8 +16,9 @@ from app.customers.features import customer_features
 from app.experiments.assignment import assign_arms
 from app.experiments.models import CONTROL, ExperimentSpec
 from app.experiments.power import PowerSuggestion, suggest_duration
+from app.experiments.projection import season_factor
 from app.experiments.validation import base_prices, resolve_prices
-from app.market.engine import Population, simulate_days
+from app.market.engine import Population, simulate_days, simulate_totals
 from app.market.params import MarketParams, get_market_params
 from app.pricing.economics import gross_profit, total_cost_pct
 from app.segments import store as segment_store
@@ -39,6 +40,12 @@ class RunData:
     segment_member_total: int
     segments: dict[int, tuple[str, np.ndarray]]  # segment_id -> (name, member ids at launch)
     power: PowerSuggestion | None  # Task 14's suggestion for the assigned customers; None without an MDE
+    active_days: pd.Series  # by customer_id: days active during the run (before churn; 0 if churned before it)
+    annual_truth: dict[str, float]  # variant -> true 365-day GP effect per customer (decision 26)
+    season_factor: float  # GP per active day in the test's dates last year vs the whole year (decision 31)
+
+
+TRUTH_DAYS = 365
 
 
 def _customers(conn: duckdb.DuckDBPyConnection, ids: np.ndarray) -> pd.DataFrame:
@@ -126,6 +133,15 @@ def run_experiment(conn: duckdb.DuckDBPyConnection, spec: ExperimentSpec) -> Run
     churned = ~np.isnat(sim.churn_date)
     churn = pd.DataFrame({"customer_id": pop.customer_id[churned], "churn_date": sim.churn_date[churned].astype("datetime64[s]")})
 
+    # Days each customer was active in the run: from start (or signup) until churn, 0 if already churned.
+    end = np.datetime64(start, "D") + np.timedelta64(spec.duration_days, "D")
+    stop = np.where(np.isnat(sim.churn_date), end, sim.churn_date)
+    begin = np.maximum(np.datetime64(start, "D"), pop.active_from)
+    active = np.clip((stop - begin).astype(np.int64), 0, spec.duration_days)
+    active = np.where(pop.churned, 0, active)
+
+    annual_truth = _annual_truth(pop, rel_change, c["arm"].to_numpy(), new, old, params, start, spec)
+
     pre = conn.execute(
         """select customer_id, date, amount_eur as amount, revenue_eur as revenue, gp_eur from transfers
            where customer_id in (select unnest($ids)) and date > $today - $days::integer and date <= $today
@@ -150,4 +166,32 @@ def run_experiment(conn: duckdb.DuckDBPyConnection, spec: ExperimentSpec) -> Run
         segment_member_total=len(union),
         segments={sid: (name, np.intersect1d(ids, pop.customer_id)) for sid, (name, ids) in segments.items()},
         power=power,
+        active_days=pd.Series(active, index=pop.customer_id, name="active_days"),
+        annual_truth=annual_truth,
+        season_factor=season_factor(conn, pop.customer_id, start, spec.duration_days),
     )
+
+
+def _gp_totals(t, price: pd.DataFrame) -> np.ndarray:
+    """GP per customer from totals: each customer pays one price, so GP is linear in transfers and amount."""
+    fixed = price["fee_eur"].to_numpy() - price["cost_fixed_eur"].to_numpy()
+    bps = (price["fx_margin_bps"].to_numpy() - price["cost_bps"].to_numpy()) / 10_000
+    return t.transfers * fixed + t.amount * bps
+
+
+def _annual_truth(
+    pop: Population,
+    rel_change: np.ndarray,
+    arms: np.ndarray,
+    new: pd.DataFrame,
+    old: pd.DataFrame,
+    params: MarketParams,
+    start: date,
+    spec: ExperimentSpec,
+) -> dict[str, float]:
+    """Each variant's true 365-day GP effect per customer: its customers at its price minus at the old price,
+    same seed, from totals only so memory stays O(customers) (decision 26)."""
+    sim = simulate_totals(pop, start, TRUTH_DAYS, rel_change, params, np.random.default_rng(spec.seed))
+    cf = simulate_totals(pop, start, TRUTH_DAYS, np.zeros(len(rel_change)), params, np.random.default_rng(spec.seed))
+    diff = _gp_totals(sim, new) - _gp_totals(cf, old)
+    return {v.name: float(diff[arms == v.name].mean()) if (arms == v.name).any() else 0.0 for v in spec.variants}

@@ -29,6 +29,7 @@ from app.experiments.analysis import (
 )
 from app.experiments.models import CONTROL, ExperimentSpec
 from app.experiments.power import PowerSuggestion
+from app.experiments.projection import ASSUMPTIONS, project_annual
 from app.experiments.runner import RunData
 from app.experiments.trust import TrustChecks, balance_check, srm_check
 
@@ -36,11 +37,29 @@ ALPHA = 0.05
 METRICS = ("gp_per_customer", "send_rate", "churn_rate", "volume_per_customer", "revenue_per_customer")
 
 
+class AnnualImpact(BaseModel):
+    """Projected 12-month GP impact if rolled out to every customer in the segments at launch (decision 25)."""
+
+    per_customer: Estimate  # the test's churn rates last all year
+    total_eur: float
+    total_ci_low: float
+    total_ci_high: float
+    population: int
+    assumptions: list[str]
+    # Decision 31: the variant's churn difference fades over 3 months after the test. None before it.
+    per_customer_fading: Estimate | None = None
+    total_eur_fading: float | None = None
+    total_fading_ci_low: float | None = None
+    total_fading_ci_high: float | None = None
+    season_factor: float = 1.0
+
+
 class VariantResult(BaseModel):
     arm: str
     metrics: dict[str, Estimate]
     verdict: Verdict
-    annualised_gp_impact_eur: float
+    annualised_gp_impact_eur: float  # the straight-line figure from before Task 25, kept for stored readouts
+    annual_impact: AnnualImpact | None = None
 
 
 class DailyPoint(BaseModel):
@@ -93,6 +112,7 @@ class GroundTruth(BaseModel):
     mean_sensitivity_by_arm: dict[str, float]
     true_gp_effect_per_customer: dict[str, float]  # variant sim − counterfactual, same customers, per customer
     estimate_vs_truth: dict[str, TruthCheck]
+    true_annual_effect_per_customer: dict[str, float] = {}  # decision 26; empty in readouts before Task 25
 
 
 class Readout(BaseModel):
@@ -141,6 +161,8 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
     d = spec.duration_days
     m = per_customer_metrics(run.assignment, run.sim, run.churn, run.pre, d)
     m = m.merge(run.assignment[["customer_id", "corridor_id"]], on="customer_id")
+    m = m.merge(run.active_days.rename_axis("customer_id").reset_index(), on="customer_id", how="left")
+    m["active_days"] = m["active_days"].fillna(0).astype(int)
     rule = spec.prereg.decision_rule
     guardrails = spec.prereg.guardrails or GUARDRAILS
     control = m[m["arm"] == CONTROL]
@@ -164,12 +186,29 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
             "revenue_per_customer": _plain_estimate(pair, "revenue", v.name, seed + 4, level),
         }
         gp = metrics["gp_per_customer"]
+        projection = project_annual(pair, v.name, d, seed=seed + 5, level=level, season=run.season_factor)
+        proj, fade = projection.per_customer, projection.per_customer_fading
+        population = run.segment_member_total
+        annual = AnnualImpact(
+            per_customer=proj,
+            total_eur=proj.diff * population,
+            total_ci_low=proj.ci_low * population,
+            total_ci_high=proj.ci_high * population,
+            population=population,
+            assumptions=ASSUMPTIONS,
+            per_customer_fading=fade,
+            total_eur_fading=fade.diff * population,
+            total_fading_ci_low=fade.ci_low * population,
+            total_fading_ci_high=fade.ci_high * population,
+            season_factor=run.season_factor,
+        )
         variants.append(
             VariantResult(
                 arm=v.name,
                 metrics=metrics,
                 verdict=verdict(gp, metrics["churn_rate"], metrics["send_rate"], rule, baseline_gp, guardrails),
                 annualised_gp_impact_eur=gp.diff / d * 365 * run.segment_member_total * spec.eligible_share,
+                annual_impact=annual,
             )
         )
 
@@ -229,6 +268,7 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
             mean_sensitivity_by_arm={a: float(sens[a]) for a in arms if a in sens.index},
             true_gp_effect_per_customer=truth,
             estimate_vs_truth=checks,
+            true_annual_effect_per_customer=run.annual_truth,
         ),
         params_version=run.params_version,
         power=run.power,

@@ -222,7 +222,15 @@ export interface Readout {
   eligible_share: number
   n_by_arm: Record<string, number>
   baseline_gp_per_customer: number
-  variants: { arm: string; metrics: Record<MetricKey, Estimate>; verdict: Verdict; annualised_gp_impact_eur: number }[]
+  variants: {
+    arm: string
+    metrics: Record<MetricKey, Estimate>
+    verdict: Verdict
+    /** The straight-line figure from before Task 25. */
+    annualised_gp_impact_eur: number
+    /** Task 25 (decision 25); absent in readouts stored before it. */
+    annual_impact?: AnnualImpact
+  }[]
   daily: { date: string; arm: string; transfers: number; volume: number; gp: number }[]
   by_corridor: { corridor_id: string; arm: string; n_treatment: number; n_control: number; gp_per_customer: Estimate; exploratory: boolean }[]
   by_segment: { segment_id: number; segment_name: string; arm: string; n_treatment: number; n_control: number; gp_per_customer: Estimate; exploratory: boolean }[]
@@ -231,11 +239,28 @@ export interface Readout {
     mean_sensitivity_by_arm: Record<string, number>
     true_gp_effect_per_customer: Record<string, number>
     estimate_vs_truth: Record<string, { estimate: number; truth: number; ci_low: number; ci_high: number; covered: boolean }>
+    /** Task 25 (decision 26); absent or empty in readouts stored before it. */
+    true_annual_effect_per_customer?: Record<string, number>
   }
   params_version: number
   power: PowerSuggestion | null
   /** Absent in readouts stored before Task 23. */
   trust?: TrustChecks
+}
+
+export interface AnnualImpact {
+  per_customer: Estimate
+  total_eur: number
+  total_ci_low: number
+  total_ci_high: number
+  population: number
+  assumptions: string[]
+  /** Decision 31: the variant's churn difference fades over 3 months after the test. */
+  per_customer_fading?: Estimate | null
+  total_eur_fading?: number | null
+  total_fading_ci_low?: number | null
+  total_fading_ci_high?: number | null
+  season_factor?: number
 }
 
 export interface TrustChecks {

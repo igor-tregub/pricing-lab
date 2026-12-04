@@ -1106,6 +1106,8 @@ The readout uses CUPED, which narrows intervals by about 23% in the engine valid
 
 Today's annualised impact is `diff / D × 365 × eligible customers`: a point estimate with no range, scaled to the tested share only, and blind to churn building up after the test (assessment, step 4).
 
+> **Changed during the task (decision 31):** validation showed the single constant-churn projection below overstated the loss from a +15 bps rise about 3× (56% coverage). `project_annual` now also returns `per_customer_fading` (the variant's churn difference fades linearly over 90 days after the test), divides GP per active day by `season_factor(conn, ids, start, days)` from last year's history, and the readout shows the range between the two scenarios. Validation checks that the range (both scenarios' CIs) covers the true effect in at least 85% of runs. See build decisions D98–D101.
+
 **Files:**
 - Create: `backend/app/experiments/projection.py`. Test: `backend/tests/experiments/test_projection.py`
 - Modify: `backend/app/market/engine.py` (totals-only mode), `backend/app/experiments/runner.py` (per-customer active days; the 365-day truth), `backend/app/experiments/readout.py`, `backend/app/experiments/calibration.py`, `frontend/src/api/types.ts`, `frontend/src/pages/ExperimentReadout.tsx`. Tests: `backend/tests/market/test_engine.py`, `backend/tests/experiments/test_readout.py`, `backend/tests/experiments/test_calibration.py`
@@ -1121,15 +1123,15 @@ Today's annualised impact is `diff / D × 365 × eligible customers`: a point es
 - UI: the "Annualised GP impact" stat shows the total with its CI and "if rolled out to all N customers in the segments", with the assumptions in a note; the ground-truth table gains "True 12-month effect".
 - Validation (decision 29): Increase and Cut runs also score how often the projection's CI covers the true 365-day effect per customer. Reported with a band of 85–98.5%. A miss is expected to come from the constant-churn assumption: price-sensitive customers leave first, so the survivors churn less than the test's average; explain it in "Known deviations" rather than tune it away. Budget: `make validate` stays under 5 minutes.
 
-- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-25-annual-impact`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-25-annual-impact`.
+- [x] **Step 2: Write failing tests:**
   - `simulate_totals` with the same seed equals `simulate_days` summed per customer (transfers, amount and churn dates) for a few hundred customers over 28 days, at a non-zero `rel_change`;
   - `project_annual` on a hand-built frame: with no churn and `g` = €0.10 per day, the per-arm projection is €36.50 × `s0`; with `h = 0.01` it is `g × (1 − 0.99^365) / 0.01`; identical arms give an estimate of 0 with a CI containing 0;
   - a real readout: `annual_impact.population == segment_member_total`, the CI contains the estimate, and `true_annual_effect_per_customer` has one entry per variant;
   - the readout page shows the CI and the assumptions, and hides them for a stored readout without `annual_impact`.
-- [ ] **Step 3:** Run the tests. Expected: FAIL.
-- [ ] **Step 4:** Implement. Check the readout still builds in under 15 s and peaks below 450 MB on 50k customers, 84 days, three variants (Task 22's memory check).
-- [ ] **Step 5:** Run `make test`, `npm run build` and `make validate`; commit the regenerated report. Update the README's methodology. Commit with `feat(experiments): churn-aware annualised impact`.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement. Check the readout still builds in under 15 s and peaks below 450 MB on 50k customers, 84 days, three variants (Task 22's memory check).
+- [x] **Step 5:** Run `make test`, `npm run build` and `make validate`; commit the regenerated report. Update the README's methodology. Commit with `feat(experiments): churn-aware annualised impact`.
 
 ### Task 26: Price elasticity and the GP curve
 
@@ -1187,6 +1189,7 @@ Several price points can tell the team where profit peaks, not only whether one 
   - 27–28 → T26
   - 29 → T24/T25
   - 30 → T23–T26
+  - 31 → T25
 - **Not built:** Customer, transfer and pricing screens have no create or delete actions (decision 20).
 - **Engine validation:** Task 16b scores the analysis against the simulator's ground truth over hundreds of seeded runs (A/A false positives, CI coverage, power, bias, CUPED gain). It runs with `make validate`, not in CI, and its report goes in `Docs/` and the README.
 - **Design system:** Task 1b fixes tokens, number formats and base components before any screen exists; Tasks 8, 11, 18 and 20 build on it, and `CLAUDE.md` forbids raw colours and ad-hoc formatting in pages.

@@ -6,6 +6,7 @@ import {
   ppInterval,
   signedNumber,
   ciLevel,
+  compactInterval,
   compactMoney,
   count,
   effect,
@@ -63,6 +64,10 @@ describe('format', () => {
     expect(compactMoney(2_910_000)).toBe('€2.91m')
   })
 
+  it('compactInterval', () => {
+    expect(compactInterval(-12_300, 450_000)).toBe('[−€12.3k, +€450k]')
+    expect(compactInterval(-5, 20)).toBe('[−€5.00, +€20.00]')
+  })
   it('compactMoney falls back to money below €10,000', () => {
     expect(compactMoney(9999.5)).toBe('€9,999.50')
   })

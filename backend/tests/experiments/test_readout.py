@@ -138,3 +138,32 @@ def test_trust_checks_pass_for_a_real_run(readout):
     assert sum(r.trust.srm.expected_by_arm.values()) == pytest.approx(sum(r.n_by_arm.values()))
     assert {(b.arm, b.metric) for b in r.trust.balance} == {("A", "gp_per_customer"), ("A", "send_rate")}
     assert Readout.model_validate_json(r.model_dump_json()).trust == r.trust
+
+
+def test_annual_impact_is_scaled_to_the_whole_segment(readout):
+    r, _ = readout
+    (v,) = r.variants
+    a = v.annual_impact
+    assert a is not None and a.population == r.segment_member_total
+    assert a.per_customer.ci_low <= a.per_customer.diff <= a.per_customer.ci_high
+    assert a.total_eur == pytest.approx(a.per_customer.diff * a.population)
+    assert a.total_ci_low <= a.total_eur <= a.total_ci_high
+    assert a.per_customer_fading is not None
+    assert a.total_eur_fading == pytest.approx(a.per_customer_fading.diff * a.population)
+    assert 1.05 < a.season_factor < 1.5  # the test runs in December, above the year's average
+    assert len(a.assumptions) == 4
+
+
+def test_true_annual_effect_per_variant(readout):
+    r, run = readout
+    assert set(r.ground_truth.true_annual_effect_per_customer) == {"A"}
+    assert set(run.active_days.index) == set(run.assignment.customer_id)
+    assert run.active_days.between(0, DAYS).all()
+
+
+def test_active_days_count_days_before_churn(readout):
+    _, run = readout
+    churned = run.churn.set_index("customer_id")["churn_date"]
+    start = run.sim["date"].min()
+    days_to_churn = ((churned - start).dt.days).astype(int)
+    assert (run.active_days.loc[churned.index] == days_to_churn).all()

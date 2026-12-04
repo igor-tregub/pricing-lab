@@ -665,3 +665,27 @@ The power calculator plans with the CUPED variance and shows the plain plan next
 - If wrong: none.
 - Decided by: Claude.
 
+## [Task 25: Churn-aware annualised impact](superpowers/plans/2026-12-03-pricing-prototype.md#task-25-churn-aware-annualised-impact) · PR to follow
+
+A 12-month GP impact projected from the test data, scaled to the whole segment, shown as a range between two churn scenarios, with the true 12-month effect in the ground truth (decisions 25, 26 and 31).
+
+**D98. Finding: a single constant-churn projection overstated the loss from price rises about 3×.** On 200 runs of +15 bps it projected −€9.00 per customer against a true −€2.44 and covered the truth in 56% of runs (band 85–98.5%). For −15 bps it was close (−€5.97 vs −€5.51).
+- Why: the effect is a small difference between two large per-arm projections (about €50 each), so a few percent of bias in one arm becomes a large error. Two causes, measured on simulated years: the test's December runs about 20% above the year (inflating both arms), and in the variant price-sensitive customers leave first, so survivors churn less (0.0030 → 0.0026 a day) and send more; mean sensitivity of survivors falls from 1.34 to 1.03 over the year. Splitting by pre-period GP didn't fix it: churners had higher GP, not lower.
+- If wrong: n/a, measured.
+- Decided by: Claude (diagnosis); the owner chose the fix (decision 31).
+
+**D99. The fading scenario fades the variant's churn difference linearly to zero over 90 days after the test**, keeping it at full strength during the test itself.
+- Why: the test observed the full difference; 3 months matches the owner's choice. GP per active day isn't faded; only churn.
+- If wrong: the true path depends on how sensitivity is spread; the range is reported, not a point. On 50k customers, 84 days, +30 bps, the truth (−€7.24) fell just outside the two point estimates (−€15.77 and −€8.94), though inside their CIs.
+- Decided by: Claude.
+
+**D100. The season factor is GP per active customer-day in the test's dates one year earlier, divided by the same over the whole year of history**, for the experiment's customers; active means signed up and not yet churned.
+- Why: observable from history, as a real team would do it. It came out at 1.21 for the 28-day December validation runs and 1.06 for an 84-day run.
+- If wrong: a market change since last year would make last year's season a poor guide; the factor is shown in the readout data.
+- Decided by: Claude.
+
+**D101. Validation scores the range by its envelope (the lower of the two CI lows to the higher of the two CI highs), with a band of at least 85% and no upper bound**, and also reports how often the truth falls between the two point estimates.
+- Why: a range is meant to be wide; an upper bound would penalise honesty. The between-points share (73.5% for +15 bps, 24% for −15 bps) shows where the truth sits.
+- If wrong: an envelope that always covers would pass trivially; the between-points share and the per-scenario means in the report guard against that.
+- Decided by: Claude.
+
