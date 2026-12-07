@@ -21,10 +21,12 @@ from app.experiments.analysis import (
     GUARDRAILS,
     Estimate,
     Verdict,
+    VerdictReason,
     bootstrap_diff,
     cuped,
     per_customer_metrics,
     verdict,
+    verdict_reasons,
     winsorize,
 )
 from app.experiments.models import CONTROL, ExperimentSpec
@@ -59,6 +61,7 @@ class VariantResult(BaseModel):
     arm: str
     metrics: dict[str, Estimate]
     verdict: Verdict
+    reasons: list[VerdictReason] = []  # decision 35; empty in readouts stored before Task 30
     annualised_gp_impact_eur: float  # the straight-line figure from before Task 25, kept for stored readouts
     annual_impact: AnnualImpact | None = None
 
@@ -218,6 +221,7 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
                 arm=v.name,
                 metrics=metrics,
                 verdict=verdict(gp, metrics["churn_rate"], metrics["send_rate"], rule, baseline_gp, guardrails),
+                reasons=verdict_reasons(gp, metrics["churn_rate"], metrics["send_rate"], rule, baseline_gp, guardrails),
                 annualised_gp_impact_eur=gp.diff / d * 365 * run.segment_member_total * spec.eligible_share,
                 annual_impact=annual,
             )

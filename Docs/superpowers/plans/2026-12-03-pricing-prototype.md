@@ -1255,6 +1255,46 @@ The 12-month projection adjusts each customer's GP for their GP before the test,
 
 ---
 
+## UX fixes from the design critique (Task 30)
+
+Requested by the owner after the plan was complete (decision log 35).
+
+### Task 30: Readout summary, form fixes and missing UI components
+
+A design critique of the running app found that the readout's verdict sits more than a screen below its paperwork, that control borders are too faint to see (1.5:1), that the new-experiment form shows errors on a blank form, and that checkboxes, icon buttons and tables are built differently on each page. This task fixes those and the small issues in the same files (decision 35).
+
+**Files:**
+- Create: `frontend/src/components/ui/Checkbox.tsx`, `IconButton.tsx`, `EmptyState.tsx`, and table styles in `frontend/src/components/ui/Table.tsx`; `frontend/src/components/ReadoutSummary.tsx`
+- Modify: `frontend/src/index.css` and `frontend/src/lib/tokens.ts` (`line-strong`), `frontend/src/components/ui/index.ts`, `frontend/src/pages/StyleGuide.tsx`, `frontend/src/lib/format.ts`, `frontend/src/pages/ExperimentReadout.tsx`, `frontend/src/pages/ExperimentEdit.tsx`, `frontend/src/pages/SegmentsDashboard.tsx`, `frontend/src/components/RuleEditor.tsx`, `frontend/src/components/ui/CheckboxGroup.tsx`, `frontend/src/components/DataTable.tsx`, `frontend/src/components/PriceOverrideTable.tsx`, `frontend/src/pages/MarketModel.tsx`, `frontend/src/api/types.ts`; `backend/app/experiments/analysis.py`, `backend/app/experiments/readout.py`
+- Test: `frontend/src/components/ui/ui.test.tsx`, `frontend/src/pages/ExperimentReadout.test.tsx`, `frontend/src/pages/ExperimentEdit.test.tsx`, `frontend/src/lib/format.test.ts`, `backend/tests/experiments/test_analysis.py`, `backend/tests/experiments/test_readout.py`
+- Retake: `Docs/screenshots/experiment-readout.jpg` and `experiment-setup.jpg` (`SCREENS=experiment-readout,experiment-setup`)
+
+**Interfaces:**
+- Produces:
+  - `verdict_reasons(gp, churn, send, rule, baseline_gp, guardrails) -> list[VerdictReason]` next to `verdict()` in `analysis.py`, from the same tests, so the reason can't drift from the verdict. `VerdictReason` names the rule that decided it (`gp_down`, `churn_breach`, `send_breach`, `gp_up_by_mde`, `guardrail_unproven`, `within_mde`, `inconclusive`) and the metric it concerns. `VariantResult.reasons: list[VerdictReason] = []`, so readouts stored before Task 30 still load and show today's generic sentence.
+  - `Checkbox` (16 px box, `accent-primary`, the label wraps the box so the whole label is the target; at least 24 px tall), `IconButton` (required `aria-label`, hit area at least 32 px), `EmptyState` (title, text, optional action), and table classes or components for header, cell and number cell. Each goes into the style guide first.
+  - `format.ts`: one money rule. Totals (segment, base, 12-month totals) are abbreviated (€18.2k, €2.65m); per-customer and per-transfer amounts keep cents. Both ends of a range use the same rule.
+  - `line-strong` becomes `#94A3B8` in `index.css`, `tokens.ts` and the style guide (2.6:1 on white).
+- UI:
+  - **Readout:** a summary card opens the page: per variant, its verdict badge, the specific reason (e.g. "GP is clearly down: −6.9%, CI −10.8% to −3.4%. Both guardrails held."), GP per customer and the 12-month range. Trust checks become one line ("Split matches the plan ✓ · Arms looked alike before the test ✓") that opens into today's tables; a failed split check stays an open danger alert, as now. The pre-registration record folds into a closed "What was planned" section. The rest of the page keeps its order.
+  - **New experiment:** a field's error appears once the user leaves it; all errors appear when Run is pressed. The disabled Run button shows "N to fix", linking to the Checks card. A blank form shows no errors. The "4. Pre-registration" verdict sentence uses the readout's legend text, which includes the guardrail condition for Scale.
+  - **12-month GP impact tile:** both ends in one format; the explanation moves out of the tile to the full-width text below it.
+  - Every checkbox (Segments Compare, RuleEditor, ExperimentEdit, CheckboxGroup) uses `Checkbox`; the Segments edit and delete icons use `IconButton`; the readout, Market model and price tables use the table styles; "No segments yet" and similar use `EmptyState`.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-30-ux-fixes`.
+- [x] **Step 2: Write failing tests:**
+  - `verdict_reasons` returns `gp_down` for a clearly negative GP, `churn_breach` for a churn breach with GP flat, `guardrail_unproven` when GP passes but a guardrail's CI is too wide, and `within_mde` for a Hold; the reasons always agree with `verdict()` on the same inputs;
+  - a stored readout without `reasons` still loads;
+  - `Checkbox` toggles when its label is clicked; `IconButton` without `aria-label` fails type-checking (a `@ts-expect-error` test); `EmptyState` renders its action;
+  - money format: a range from −18,200 to 2,284.41 formats both ends the same way;
+  - the readout shows the summary card before the pre-registration record, with each variant's specific reason, and the record is closed until opened; a failed split check is still shown open;
+  - a blank new-experiment form shows no errors; leaving the name empty and moving on shows that field's error; pressing Run shows all errors; the Run button names how many to fix.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement the UI components in the style guide first, then the backend reasons, then the pages.
+- [x] **Step 5:** Check contrast with the new `line-strong` and that no checkbox or icon button is below 24 px (the measuring script from the critique). Run `make test` and `npm run build`; check every changed page in the browser at 1440 and 800 px. Retake the two screenshots. Commit with `feat(ui): readout summary, form fixes and missing UI components`.
+
+---
+
 ## Self-review notes
 
 - **Environment and workflow:** Task 0 Part A sets up tools, GitHub, `gh` and a private repo before Task 1; Part B covers Docker, Render, going public and branch protection around Task 22. Every task from Task 1 on is one branch and one PR, with CI (added in Task 1) green before the user squash-merges.
@@ -1284,6 +1324,7 @@ The 12-month projection adjusts each customer's GP for their GP before the test,
   - 30 → T23–T26
   - 31 → T25
   - 32 → T27
+  - 35 → T30
 - **Not built:** Customer, transfer and pricing screens have no create or delete actions (decision 20).
 - **Engine validation:** Task 16b scores the analysis against the simulator's ground truth over hundreds of seeded runs (A/A false positives, CI coverage, power, bias, CUPED gain). It runs with `make validate`, not in CI, and its report goes in `Docs/` and the README.
 - **Design system:** Task 1b fixes tokens, number formats and base components before any screen exists; Tasks 8, 11, 18 and 20 build on it, and `CLAUDE.md` forbids raw colours and ad-hoc formatting in pages.

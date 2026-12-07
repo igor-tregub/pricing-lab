@@ -1,7 +1,9 @@
+import { Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import {
   bps,
   compactMoney,
+  compactRange,
   count,
   effect,
   interval,
@@ -17,7 +19,31 @@ import {
 import { MetricCI } from '../components/MetricCI'
 import { VerdictBadge } from '../components/VerdictBadge'
 import { ARM_COLORS, SEGMENT_COLORS, VERDICT_STYLES, type Verdict } from '../lib/tokens'
-import { Alert, Badge, Button, Card, CheckboxGroup, ConfirmDialog, Field, InlineSelect, NumberCell, PageHeader, Select, Stat, Tabs, TextArea } from '../components/ui'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  CheckboxGroup,
+  ConfirmDialog,
+  Disclosure,
+  EmptyState,
+  Field,
+  IconButton,
+  InlineSelect,
+  NumberCell,
+  PageHeader,
+  Select,
+  Stat,
+  Table,
+  TableHead,
+  Tabs,
+  Td,
+  TextArea,
+  Th,
+  Tr,
+} from '../components/ui'
 
 /** Tailwind needs literal class names, so each swatch names its class and value. */
 const SWATCHES: { group: string; items: { name: string; cls: string; value: string; note: string }[] }[] = [
@@ -28,7 +54,7 @@ const SWATCHES: { group: string; items: { name: string; cls: string; value: stri
       { name: 'ink-muted', cls: 'bg-ink-muted', value: '#334155', note: 'Labels' },
       { name: 'ink-subtle', cls: 'bg-ink-subtle', value: '#64748B', note: 'Hints, ≥ 14 px' },
       { name: 'line', cls: 'bg-line', value: '#E2E8F0', note: 'Borders' },
-      { name: 'line-strong', cls: 'bg-line-strong', value: '#CBD5E1', note: 'Control borders' },
+      { name: 'line-strong', cls: 'bg-line-strong', value: '#94A3B8', note: 'Control borders, 2.6:1' },
       { name: 'canvas', cls: 'bg-canvas', value: '#F8FAFC', note: 'Page background' },
       { name: 'surface', cls: 'bg-surface', value: '#FFFFFF', note: 'Cards' },
     ],
@@ -59,6 +85,7 @@ const NUMBERS: [string, string][] = [
   ['count(50000)', count(50000)],
   ['compactMoney(412000)', compactMoney(412000)],
   ['compactMoney(2910000)', compactMoney(2_910_000)],
+  ['compactRange(−18200, 2284.41)', compactRange(-18_200, 2284.41)],
   ['signedNumber(0.523)', signedNumber(0.523)],
   ['ppInterval(-0.005, 0.012)', ppInterval(-0.005, 0.012)],
   ['numInterval(-0.25, 0.1)', numInterval(-0.25, 0.1)],
@@ -116,6 +143,7 @@ function RawSwatch({ color, name }: { color: string; name: string }) {
 export default function StyleGuide() {
   const [tab, setTab] = useState('readout')
   const [checked, setChecked] = useState(['amount', 'freq', 'age', 'gender'])
+  const [box, setBox] = useState(true)
 
   return (
     <div className="flex max-w-6xl flex-col gap-6">
@@ -263,6 +291,59 @@ export default function StyleGuide() {
             hint={`${checked.length} selected.`}
           />
         </Card>
+
+        <Card title="Checkbox">
+          <div className="flex flex-col gap-1">
+            <Checkbox label="Send rate (transfers per customer)" checked={box} onChange={setBox} />
+            <Checkbox label="Churn" checked={!box} onChange={(c) => setBox(!c)} />
+            <Checkbox label="Disabled" checked={false} onChange={() => {}} disabled />
+          </div>
+          <div className="flex items-center gap-2 text-body">
+            <Checkbox label="Compare UK senders" hideLabel checked={box} onChange={setBox} /> Label hidden, still named, 24 px target
+          </div>
+        </Card>
+
+        <Card title="IconButton">
+          <div className="flex items-center gap-1">
+            <IconButton icon={Pencil} aria-label="Edit segment" />
+            <IconButton icon={Trash2} aria-label="Delete segment" tone="danger" />
+            <IconButton icon={Pencil} aria-label="Disabled" disabled />
+          </div>
+          <p className="text-small text-ink-muted">32 px target; the aria-label is required and also shows as a tooltip.</p>
+        </Card>
+
+        <Card title="EmptyState">
+          <EmptyState title="No segments yet." action={<Button size="sm">New segment</Button>}>
+            Segments are groups of customers to compare and test prices on.
+          </EmptyState>
+        </Card>
+
+        <Card title="Table">
+          <Table caption="Example table">
+            <TableHead>
+              <Th>Corridor</Th>
+              <Th numeric>GP per customer</Th>
+              <Th numeric>95% CI</Th>
+            </TableHead>
+            <tbody>
+              <Tr>
+                <Td head>UK→PL</Td>
+                <Td numeric strong>
+                  +€0.21 (+6.1%)
+                </Td>
+                <Td numeric muted>
+                  [−€0.05, +€0.47]
+                </Td>
+              </Tr>
+            </tbody>
+          </Table>
+        </Card>
+
+        <div className="col-span-2">
+          <Disclosure title="Disclosure (folded details)" summary="Split matches the plan ✓ · one line shown when closed">
+            <p className="text-body">The body opens on demand: records and check tables the reader may want, but not first.</p>
+          </Disclosure>
+        </div>
 
         <Card title="InlineSelect (rows of controls)">
           <div className="flex flex-wrap items-center gap-2">

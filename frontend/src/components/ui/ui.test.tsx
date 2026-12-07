@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import { Alert, Button, CheckboxGroup, Field, Tabs } from './index'
+import { Pencil } from 'lucide-react'
+import { Alert, Button, Checkbox, CheckboxGroup, Disclosure, EmptyState, Field, IconButton, Tabs } from './index'
 
 describe('ui components', () => {
   it('Field is found by its label', () => {
@@ -99,5 +100,49 @@ describe('ui components', () => {
     expect(screen.getByLabelText('Age')).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: 'All' }))
     expect(screen.getByLabelText('Age')).toBeChecked()
+  })
+
+  it('Checkbox toggles when its label is clicked', async () => {
+    const onChange = vi.fn()
+    render(<Checkbox label="Compare UK senders" checked={false} onChange={onChange} />)
+    await userEvent.click(screen.getByText('Compare UK senders'))
+    expect(onChange).toHaveBeenCalledWith(true)
+    expect(screen.getByRole('checkbox', { name: 'Compare UK senders' })).not.toBeChecked()
+  })
+
+  it('Checkbox can hide its label but keep its name', () => {
+    render(<Checkbox label="Compare TOP" hideLabel checked onChange={() => {}} />)
+    expect(screen.getByRole('checkbox', { name: 'Compare TOP' })).toBeChecked()
+  })
+
+  it('IconButton needs an accessible name', async () => {
+    const onClick = vi.fn()
+    render(<IconButton icon={Pencil} aria-label="Edit TOP" onClick={onClick} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Edit TOP' }))
+    expect(onClick).toHaveBeenCalled()
+    // @ts-expect-error aria-label is required
+    void (<IconButton icon={Pencil} />)
+  })
+
+  it('EmptyState shows its text and action', () => {
+    render(<EmptyState title="No segments yet." action={<a href="/segments/new">Create one</a>}>Segments group customers.</EmptyState>)
+    expect(screen.getByText('No segments yet.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create one' })).toBeInTheDocument()
+  })
+
+  it('Disclosure is closed until opened, and shows its summary either way', async () => {
+    render(<Disclosure title="What was planned" summary="MDE 3%">Hypothesis text</Disclosure>)
+    expect(screen.getByText('MDE 3%')).toBeInTheDocument()
+    expect(screen.queryByText('Hypothesis text')).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'What was planned' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(toggle)
+    expect(screen.getByText('Hypothesis text')).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('Disclosure can start open', () => {
+    render(<Disclosure title="Trust checks" defaultOpen>Tables</Disclosure>)
+    expect(screen.getByText('Tables')).toBeInTheDocument()
   })
 })

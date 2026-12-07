@@ -15,7 +15,7 @@ test('segment → experiment → readout', async ({ page }) => {
   await page.getByLabel('Rule 1 value').selectOption('UK')
   await page.getByRole('button', { name: 'Save segment' }).click()
   await expect(page).toHaveURL(/\/segments$/)
-  await expect(page.getByText(segment)).toBeVisible()
+  await expect(page.getByRole('link', { name: segment, exact: true })).toBeVisible()
 
   // 2. Experiment: bulk +15 bps, pre-registered, 28 days
   await page.goto('/experiments/new')
@@ -32,7 +32,7 @@ test('segment → experiment → readout', async ({ page }) => {
 
   // 3. Readout: a verdict badge and the ground-truth toggle
   await expect(page).toHaveURL(/\/experiments\/\d+$/)
-  await expect(page.getByRole('heading', { name: /Variant A vs control/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Result' }).getByRole('heading', { name: /Variant A vs control/ })).toBeVisible()
   await expect(page.getByText(/^(Scale|Hold|Stop|Unclear)$/).first()).toBeVisible()
   const truth = page.getByRole('button', { name: 'Reveal ground truth' })
   await expect(truth).toBeVisible()

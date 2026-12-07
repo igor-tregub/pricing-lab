@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import type { Estimate, Experiment, Readout } from '../api/types'
 import ExperimentReadout from './ExperimentReadout'
@@ -42,13 +42,14 @@ const PRICE: NonNullable<Readout['price_response']> = {
 }
 
 let priceResponse: Readout['price_response'] = undefined
+let reasons: Readout['variants'][number]['reasons'] = undefined
 let annualCurve: Pick<Readout['ground_truth'], 'true_curve_annual' | 'true_best_x_annual'> = {}
 
 function readout(trust: Readout['trust'], annual: Readout['variants'][number]['annual_impact'] = undefined): Readout {
   return {
     duration_days: 28, segment_member_total: 10000, eligible_share: 1, n_by_arm: { control: 5000, A: 5000 }, baseline_gp_per_customer: 10,
     variants: [{
-      arm: 'A', verdict: 'scale', annualised_gp_impact_eur: 50000, annual_impact: annual,
+      arm: 'A', verdict: 'scale', annualised_gp_impact_eur: 50000, annual_impact: annual, reasons,
       metrics: { gp_per_customer: est(0.8), send_rate: est(-0.01), churn_rate: est(0), volume_per_customer: est(1), revenue_per_customer: est(0.8) },
     }],
     daily: [], by_corridor: [], by_segment: [], before_after: [],
@@ -91,33 +92,87 @@ function setup(trust: Readout['trust'], annual: Readout['variants'][number]['ann
 }
 
 describe('ExperimentReadout trust checks', () => {
-  it('shows the split check and the pre-period balance', async () => {
+  it('sums up the checks in one line and opens them on demand', async () => {
     setup(TRUST)
-    expect(await screen.findByText('Trust checks')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Trust checks' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByText(/Split matches the plan/)).toBeInTheDocument()
+    expect(screen.getByText(/Arms looked alike before the test/)).toBeInTheDocument()
+    expect(screen.queryByText(/Information only/)).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Trust checks' }))
     expect(screen.getByText(/Information only/)).toBeInTheDocument()
     expect(screen.queryByText(/Don't trust this result/)).not.toBeInTheDocument()
     expect(screen.queryByText('Untrusted')).not.toBeInTheDocument()
   })
 
-  it('warns and marks the verdict untrusted when the split is off', async () => {
-    setup({ ...TRUST, srm: { expected_by_arm: { control: 5000, A: 5000 }, chi2: 16, p_value: 0.00006, ok: false } })
-    expect(await screen.findByText(/Don't trust this result/)).toBeInTheDocument()
-    expect(screen.getByText('Untrusted')).toBeInTheDocument()
-    expect(screen.getByText(/p < 0\.001/)).toBeInTheDocument()
+  it('counts pre-test differences in the summary line', async () => {
+    setup({ ...TRUST, balance: [{ arm: 'A', metric: 'gp_per_customer', diff: 0.5, rel: 0.05, ci_low: 0.1, ci_high: 0.9 }] })
+    expect(await screen.findByText(/1 pre-test difference \(information only\)/)).toBeInTheDocument()
   })
 
-  it('hides the card for a readout stored before trust checks', async () => {
+  it('warns, keeps the checks open and marks the verdict untrusted when the split is off', async () => {
+    setup({ ...TRUST, srm: { expected_by_arm: { control: 5000, A: 5000 }, chi2: 16, p_value: 0.00006, ok: false } })
+    expect(await screen.findByText(/Don't trust this result/)).toBeInTheDocument()
+    expect(screen.getAllByText('Untrusted').length).toBeGreaterThan(0)
+    expect(screen.getByText(/p < 0\.001/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Trust checks' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('hides the checks for a readout stored before trust checks', async () => {
     setup(undefined)
-    expect(await screen.findByText(/Variant A vs control/)).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Result' })).toBeInTheDocument()
     expect(screen.queryByText('Trust checks')).not.toBeInTheDocument()
+  })
+})
+
+describe('ExperimentReadout summary', () => {
+  afterEach(() => {
+    reasons = undefined
+  })
+
+  it('opens with the result, before the planning record', async () => {
+    setup(TRUST, ANNUAL)
+    const result = await screen.findByRole('region', { name: 'Result' })
+    const planned = screen.getByRole('button', { name: 'What was planned' })
+    expect(result.compareDocumentPosition(planned) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(result).toHaveTextContent('+€0.80 (+8.0%)')
+    expect(result).toHaveTextContent('€40k to €120k')
+  })
+
+  it('gives the specific reason for the verdict', async () => {
+    reasons = [{ code: 'gp_up_by_mde', metric: 'gp_per_customer' }]
+    setup(TRUST)
+    const result = await screen.findByRole('region', { name: 'Result' })
+    expect(result).toHaveTextContent(/GP per customer is clearly up: \+8\.0%/)
+    expect(result).toHaveTextContent(/at least the 3\.0% MDE/)
+    expect(result).toHaveTextContent(/The churn guardrail was shown to stay within its limit/)
+  })
+
+  it('names the breached guardrail', async () => {
+    reasons = [{ code: 'churn_breach', metric: 'churn_rate' }]
+    setup(TRUST)
+    const result = await screen.findByRole('region', { name: 'Result' })
+    expect(result).toHaveTextContent(/Churn rose by 0\.0 pp, past the \+0\.5 pp limit/)
+  })
+
+  it('falls back to the general sentence for a readout stored before reasons', async () => {
+    setup(TRUST)
+    const result = await screen.findByRole('region', { name: 'Result' })
+    expect(result).toHaveTextContent(/clearly up by at least the MDE/)
+  })
+
+  it('folds the planning record until opened', async () => {
+    setup(TRUST)
+    const planned = await screen.findByRole('button', { name: 'What was planned' })
+    expect(screen.queryByText('Fifteen more bps lifts GP.')).not.toBeInTheDocument()
+    await userEvent.setup().click(planned)
+    expect(screen.getByText('Fifteen more bps lifts GP.')).toBeInTheDocument()
   })
 })
 
 describe('ExperimentReadout 12-month impact', () => {
   it('shows both scenarios as a range, with their CIs, the population and the assumptions', async () => {
     setup(TRUST, ANNUAL)
-    expect(await screen.findByLabelText('€40k to €120k')).toBeInTheDocument()
+    expect(await screen.findAllByText('€40k to €120k')).toHaveLength(2) // summary and tile
     expect(screen.getByText(/last all year: €120k \[\+€50k, \+€190k\]/)).toBeInTheDocument()
     expect(screen.getByText(/fade within 3 months: €40k \[\+€10k, \+€70k\]/)).toBeInTheDocument()
     expect(screen.getByText(/all 10,000 customers in the segments/)).toBeInTheDocument()
@@ -126,7 +181,7 @@ describe('ExperimentReadout 12-month impact', () => {
 
   it('keeps the straight-line figure for a readout stored before the projection', async () => {
     setup(TRUST)
-    expect(await screen.findByText('€50k')).toBeInTheDocument()
+    expect(await screen.findAllByText('€50k')).toHaveLength(2) // summary and tile
     expect(screen.queryByText(/No new customers join/)).not.toBeInTheDocument()
   })
 
@@ -193,7 +248,7 @@ describe('ExperimentReadout price response', () => {
   it('is hidden for a readout stored before it', async () => {
     priceResponse = undefined
     setup(TRUST)
-    expect(await screen.findByText(/Variant A vs control/)).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Result' })).toBeInTheDocument()
     expect(screen.queryByText('Price response')).not.toBeInTheDocument()
   })
 })

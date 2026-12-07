@@ -80,12 +80,24 @@ export function count(x: number): string {
   return `${signOf(r, false)}${intFmt.format(Math.abs(r))}`
 }
 
-function compact(x: number, signed: boolean): string {
+/** Abbreviated euros. With `force`, values under €10,000 are abbreviated too (€2.28k, €450), so a range reads alike. */
+function compact(x: number, signed: boolean, force = false): string {
   const a = Math.abs(x)
-  if (a < 10_000) return euros(x, signed)
+  if (a < 10_000 && !force) return euros(x, signed)
+  const sign = (shown: number) => (shown === 0 ? '' : x < 0 ? MINUS : signed ? '+' : '')
+  if (a < 1_000) {
+    const r = round(a, 0)
+    return `${sign(r)}€${intFmt.format(r)}`
+  }
   const [value, unit] = a >= 1_000_000 ? [a / 1_000_000, 'm'] : [a / 1_000, 'k']
   const shown = Number(value.toPrecision(3))
-  return `${x < 0 ? MINUS : signed ? '+' : ''}€${shown}${unit}`
+  return `${sign(shown)}€${shown}${unit}`
+}
+
+/** One scale for both ends of a range: abbreviated if either end is €10,000 or more. */
+function bothEnds(lo: number, hi: number, signed: boolean): [string, string] {
+  const force = Math.max(Math.abs(lo), Math.abs(hi)) >= 10_000
+  return [compact(lo, signed, force), compact(hi, signed, force)]
 }
 
 /** 412000 → "€412k", 2910000 → "€2.91m"; below €10,000 it is plain money. */
@@ -93,9 +105,16 @@ export function compactMoney(x: number): string {
   return compact(x, false)
 }
 
-/** Confidence interval in compact euros: (−12300, 450000) → "[−€12.3k, +€450k]" */
+/** Confidence interval in compact euros, both ends alike: (−12300, 450) → "[−€12.3k, +€450]" */
 export function compactInterval(lo: number, hi: number): string {
-  return `[${compact(lo, true)}, ${compact(hi, true)}]`
+  const [a, b] = bothEnds(lo, hi, true)
+  return `[${a}, ${b}]`
+}
+
+/** A range of totals, both ends alike: (−18200, 2284.41) → "−€18.2k to €2.28k" */
+export function compactRange(lo: number, hi: number): string {
+  const [a, b] = bothEnds(lo, hi, false)
+  return `${a} to ${b}`
 }
 
 /** Corridor id for display: "UK-PL" → "UK→PL" */

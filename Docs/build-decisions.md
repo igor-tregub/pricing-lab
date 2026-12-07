@@ -777,3 +777,46 @@ The 12-month projection adjusts each customer's test GP with CUPED on their pre-
 
 Validation, before → after (200/200/100 runs): 12-month range covers the truth A/A 96.5% → 96.5%, +15 bps 99.5% → 100%, −15 bps 98.0% → 98.0%; CI width, lasting scenario, −12% to −13%, fading scenario, −20% to −21%; spread of the projection's error around the truth −9% to −25%; mean error unchanged (e.g. +15 bps lasting −€5.01 → −€5.02): CUPED removes the luck of the split, not the churn scenarios' own assumptions.
 
+## [Task 30: Readout summary, form fixes and missing UI components](superpowers/plans/2026-12-03-pricing-prototype.md#task-30-readout-summary-form-fixes-and-missing-ui-components) · [PR #15](https://github.com/igor-tregub/pricing-lab/pull/15)
+
+From a design critique of the running app: the readout opens with the result, form errors wait for the user, control borders pass a visible contrast, and checkboxes, icon buttons, tables and empty states come from the UI kit (decision 35).
+
+**D116. A `Disclosure` component joins the UI kit for the folded "Trust checks" and "What was planned" sections: a card whose title is a button with `aria-expanded`, and a one-line summary shown open or closed.**
+- Why: the plan named the folding but no component for it; a button keeps the state in React, so it is testable and looks like the other cards, where a native `details` would not.
+- If wrong: swap to `details`/`summary`; the props stay the same.
+- Decided by: Claude.
+
+**D117. Run stays enabled on a fresh form. Pressing it with problems shows every error, scrolls to "6. Checks", disables Run and shows "N to fix" beside it, linking there; Run comes back as the errors are fixed. Each field's error also shows under the field once it is left.**
+- Why: the owner chose errors after leaving a field or pressing Run; a button disabled from the start can't be pressed to reveal them. Errors next to the field are found faster than in a list at the bottom. If Run is pressed while validation is still catching up with the last keystroke, the run is sent: the server checks again and any issues show in Checks.
+- If wrong: none; the server still refuses an invalid run.
+- Decided by: owner (when errors show), Claude (how Run behaves).
+
+**D118. The backend returns reason codes; the page writes the sentence from them and the variant's own numbers, and adds a guardrail line when no guardrail decided the verdict ("Both guardrails were shown to stay within their limits", "Neither guardrail was breached").**
+- Why: the codes come from the same tests as the verdict, so they can't disagree; numbers and wording stay a frontend concern, as for the rest of the readout.
+- If wrong: none; readouts stored earlier show the general sentence.
+- Decided by: Claude.
+
+**D119. A money range or interval uses one scale for both ends: if either end is €10,000 or more, both are abbreviated, with amounts under €1,000 in whole euros ("−€18.2k to €2.28k", "[−€12.3k, +€450]").**
+- Why: the critique found "−€18.2k to €2,284.41"; per-customer amounts keep cents as before.
+- If wrong: none.
+- Decided by: Claude.
+
+**D120. "Edit" on the Segments list stays a link, styled with `iconButtonClass`; "Delete" is an `IconButton`.**
+- Why: Edit navigates, so it must stay a link; it should still look and size like the button beside it.
+- If wrong: none.
+- Decided by: Claude.
+
+**D121. Empty lists inside a `DataTable` (segments, experiments, a customer's transfers) keep their in-table message; `EmptyState` is used where a list sits outside a table (the segment picker on a new experiment).**
+- Why: an empty table row already says what is missing in place; a second pattern there would add nothing.
+- If wrong: `DataTable` can take an `EmptyState` as its `empty`.
+- Decided by: Claude.
+
+**D122. The summary shows each variant's GP change and 12-month range again in its card below; the card no longer repeats the verdict sentence.**
+- Why: the summary answers "what happened", the card holds the detail; repeating the two headline numbers keeps the card readable on its own when reached by "Details".
+- If wrong: drop the tiles from the card.
+- Decided by: Claude.
+
+**D123. The README screenshots of the readout and the setup page are retaken in this PR, after rebasing on the merged Task 29.**
+- Why: Task 29 changes the 12-month figures on the readout, so the screenshots wait until both are in.
+- If wrong: none.
+- Decided by: Claude.

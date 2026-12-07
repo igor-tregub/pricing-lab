@@ -96,6 +96,21 @@ def test_readout_round_trips_as_json(readout):
     json.loads(r.model_dump_json())
 
 
+def test_variant_reasons_match_its_verdict(readout):
+    r, _ = readout
+    (v,) = r.variants
+    assert v.reasons
+    assert v.reasons[0].code in {"gp_down", "churn_breach", "send_breach", "gp_up_by_mde", "guardrail_unproven", "within_mde", "inconclusive"}
+
+
+def test_stored_readout_without_reasons_still_loads(readout):
+    r, _ = readout
+    data = json.loads(r.model_dump_json())
+    for v in data["variants"]:
+        del v["reasons"]
+    assert Readout.model_validate(data).variants[0].reasons == []
+
+
 def test_identical_variant_still_reads_out(conn):  # Review Focus 2
     s = spec(variants=[Variant(name="Same", share=0.5, overrides=[])], duration_days=7, segment_ids=[1])
     r = build_readout(run_experiment(conn, s), s)

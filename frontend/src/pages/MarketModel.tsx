@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, ApiError } from '../api/client'
 import type { MarketParams, MarketState, SeedStats } from '../api/types'
-import { Alert, Badge, Button, Card, ConfirmDialog, Field, PageHeader } from '../components/ui'
+import { Alert, Badge, Button, Card, ConfirmDialog, Field, PageHeader, Table, TableHead, Td, Th, Tr } from '../components/ui'
 import { count, day, decimal, pct, signedPct } from '../lib/format'
 
 type Scalar = Exclude<keyof MarketParams, 'weekday_factors'>
@@ -80,29 +80,25 @@ seasonality = weekday factor × payday factor (25th–1st) × December factor`}
       {p && Object.values(p).every((v) => (Array.isArray(v) ? v.every(Number.isFinite) : Number.isFinite(v))) && (
         <>
           <div className="label">With these settings, for a customer with sensitivity 1</div>
-          <div className="overflow-x-auto rounded-control border border-line">
-            <table className="w-full text-body">
-              <thead className="bg-canvas">
-                <tr>
-                  <th className="label px-3 py-2 text-left">Change</th>
-                  <th className="label px-3 py-2 text-right">Chance to send</th>
-                  <th className="label px-3 py-2 text-right">Churn hazard</th>
-                </tr>
-              </thead>
-              <tbody>
-                {examples.map(([label, rel]) => {
-                  const r = response(p, rel)
-                  return (
-                    <tr key={label} className="border-t border-line">
-                      <td className="px-3 py-2">{label}</td>
-                      <td className="px-3 py-2 text-right">{signedPct(r.send)}</td>
-                      <td className="px-3 py-2 text-right">{signedPct(r.churn)}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHead>
+              <Th>Change</Th>
+              <Th numeric>Chance to send</Th>
+              <Th numeric>Churn hazard</Th>
+            </TableHead>
+            <tbody>
+              {examples.map(([label, rel]) => {
+                const r = response(p, rel)
+                return (
+                  <Tr key={label}>
+                    <Td>{label}</Td>
+                    <Td numeric>{signedPct(r.send)}</Td>
+                    <Td numeric>{signedPct(r.churn)}</Td>
+                  </Tr>
+                )
+              })}
+            </tbody>
+          </Table>
           {monthlyChurn !== null && (
             <p className="text-control text-ink-muted">Baseline churn {decimal(p.baseline_churn_daily, 4)} a day is about {pct(monthlyChurn)} a month.</p>
           )}
