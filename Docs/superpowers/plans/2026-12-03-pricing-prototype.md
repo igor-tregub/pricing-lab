@@ -1243,15 +1243,15 @@ The 12-month projection adjusts each customer's GP for their GP before the test,
 - UI: none beyond the assumptions text the readout already shows. Stored readouts are frozen and keep their projection.
 
 - [x] **Step 1:** From an up-to-date `main`, create the branch `task-29-cuped-projection`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 2: Write failing tests:**
   - two arms with the same behaviour during the test except for a head start planted in one arm's GP (with the same head start before the test): the raw projection shows a difference, the CUPED projection shows about none;
   - with `gp_pre` all zeros, the projection equals the one without `gp_pre`;
   - on data where test GP follows pre-test GP, the projection's CIs are narrower with CUPED;
   - a real readout's assumptions name the adjustment.
-- [ ] **Step 3:** Run the tests. Expected: FAIL.
-- [ ] **Step 4:** Implement.
-- [ ] **Step 5: Validate.** Run `make validate` on `main` and on the branch and compare, per scenario: how often the 12-month range covers the truth (band ≥ 85%; before: 99.5% for +15 bps, 98% for −15 bps), the mean projected vs true 12-month effect, and the CI widths. If coverage falls below 85%, stop and report instead of changing the band.
-- [ ] **Step 6:** Re-run Low Germany Experiment 3's spec on a copy of the database and record the projection before and after (trial: +€0.28 / −€2.25 → −€1.00 / −€3.52; truth −€5.53). Run `make test` and `npm run build`; check the readout in the browser. Update the README's methodology. Commit with `feat(experiments): CUPED in the 12-month projection`.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement.
+- [x] **Step 5: Validate.** Run `make validate` on `main` and on the branch and compare, per scenario: how often the 12-month range covers the truth (band ≥ 85%; before: 99.5% for +15 bps, 98% for −15 bps), the mean projected vs true 12-month effect, and the CI widths. If coverage falls below 85%, stop and report instead of changing the band.
+- [x] **Step 6:** Re-run Low Germany Experiment 3's spec on a copy of the database and record the projection before and after (trial: +€0.28 / −€2.25 → −€1.00 / −€3.52; truth −€5.53). Run `make test` and `npm run build`; check the readout in the browser. Update the README's methodology. Commit with `feat(experiments): CUPED in the 12-month projection`.
 
 ---
 

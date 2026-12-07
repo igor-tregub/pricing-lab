@@ -761,3 +761,19 @@ The ground truth adds a true GP curve over 365 days with its own true best price
 - If wrong: one simulation pass that records totals at both the test's end and day 365 would roughly halve the cost of the two curves.
 - Decided by: Claude.
 
+## [Task 29: CUPED in the 12-month projection](superpowers/plans/2026-12-03-pricing-prototype.md#task-29-cuped-in-the-12-month-projection) · PR to follow
+
+The 12-month projection adjusts each customer's test GP with CUPED on their pre-test GP before computing GP per active customer-day (decision 34).
+
+**D114. CUPED is applied inside `project_annual` whenever the frame has `gp_pre`, with θ computed once on both arms pooled; the bootstrap resamples the adjusted values without re-estimating θ.**
+- Why: the same method as the main GP result, so the two stay consistent; the readout and the validation already pass `gp_pre`, so no caller changes.
+- If wrong: re-estimating θ in each bootstrap draw would widen the CIs slightly; the validation's coverage (100% and 98%) leaves room for it.
+- Decided by: Claude.
+
+**D115. The baseline for the before-and-after validation comparison is a clean checkout of `main`, not a run started on the task branch.**
+- Why: a run started before the edit imported the new code partway through (the calibration step starts after the slow test), so its figures were already the new method's; the clean run matches the committed report exactly.
+- If wrong: none; the comparison below uses the clean run.
+- Decided by: Claude.
+
+Validation, before → after (200/200/100 runs): 12-month range covers the truth A/A 96.5% → 96.5%, +15 bps 99.5% → 100%, −15 bps 98.0% → 98.0%; CI width, lasting scenario, −12% to −13%, fading scenario, −20% to −21%; spread of the projection's error around the truth −9% to −25%; mean error unchanged (e.g. +15 bps lasting −€5.01 → −€5.02): CUPED removes the luck of the split, not the churn scenarios' own assumptions.
+

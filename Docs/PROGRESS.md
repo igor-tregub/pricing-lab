@@ -518,3 +518,15 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Open issues:** peak memory is 22 MB above Task 26's on the same load, nearer the 450 MB limit.
 - **Next:** none in the plan.
 
+## Task 29: CUPED in the 12-month projection (2026-12-07)
+
+- **Branch / PR:** `task-29-cuped-projection`, PR to follow
+- **Built:** `app/experiments/projection.py`: `project_annual` adjusts each customer's test GP with CUPED on their pre-test GP (θ pooled over both arms) before computing GP per active customer-day; churn is unchanged. The assumptions shown on the readout name the adjustment.
+- **Tests:** backend 277 passed (5 new); frontend 67 passed; build clean.
+- **Validation** (`make validate`, all within bands), against a clean run of `main`: the 12-month range covers the truth in 96.5% / 100% / 98% of A/A, +15 bps and −15 bps runs (was 96.5% / 99.5% / 98%); its CIs are 12–21% narrower and its error spread 9–25% smaller; mean error unchanged.
+- **Low Germany Experiment 3** (its spec re-run on a copy of your database): 12-month range per customer +€0.28 / −€2.25 → −€1.00 / −€3.52, truth −€5.53; the fading scenario's CI is now [−€6.75, −€0.38], all below zero. The stored readout on your database keeps the old projection (readouts are frozen).
+- **Browser check** (a copy of the database): the copy's readout shows −€28.4k to −€8,115.41 for the segment and the new assumption.
+- **Deviations:** the first baseline validation run picked up the edit partway through; the comparison uses a clean checkout of `main` (D115).
+- **Open issues:** the truth can still fall outside the range when churn differs between arms by chance, as in Experiment 3: CUPED can't adjust churn. Money in the 12-month range mixes formats ("−€28.4k to −€8,115.41"); decision 35 (Task 30, in progress) covers it. Task 30's branch also adds a plan section and build decisions after Task 28, so whichever PR merges second needs a small conflict fix and D-number check.
+- **Next:** Task 30 (in progress in its own worktree).
+
