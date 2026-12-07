@@ -1213,14 +1213,14 @@ The ground truth shows which price is truly best over a year next to the best ov
 - UI: on the "Price response" chart, when the ground truth is revealed, the 12-month true curve is drawn beside the test-period true curve in a different line style and named in the legend. A sentence compares the two true best prices, e.g. "True best price: +15% over the test's 28 days, +5% over 12 months", with "or more" / "or less" at the grid's edge, as for the test-period curve. Readouts without the 12-month curve show neither. The estimated curve is unchanged. Not added to `make validate` (decision 29).
 
 - [x] **Step 1:** From an up-to-date `main`, create the branch `task-28-annual-true-curve`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 2: Write failing tests:**
   - `_true_curve` over 365 days returns 13 points with 0 at x = 0;
   - with a strong churn response (high `churn_weight`), the 12-month true best price is lower than the test-period one;
   - a real readout has `true_curve_annual` (13 points) and `true_best_x_annual`, and round-trips as JSON; a stored readout without them still loads;
   - the page draws the second curve and the comparison sentence only when the ground truth is revealed, and shows neither for a readout without the 12-month curve.
-- [ ] **Step 3:** Run the tests. Expected: FAIL.
-- [ ] **Step 4:** Implement. Re-check the 50k, 84-day, three-variant readout time and memory as in Task 26 (6.2 s, 406 MB; limit 450 MB). Expected: about 2.5 s slower (13 runs of 365 days took 3.3 s on 50k synthetic customers).
-- [ ] **Step 5:** Run `make test` and `npm run build`; check the page in the browser. Update the README's methodology. Commit with `feat(experiments): 12-month true GP curve`.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement. Re-check the 50k, 84-day, three-variant readout time and memory as in Task 26 (6.2 s, 406 MB; limit 450 MB). Expected: about 2.5 s slower (13 runs of 365 days took 3.3 s on 50k synthetic customers).
+- [x] **Step 5:** Run `make test` and `npm run build`; check the page in the browser. Update the README's methodology. Commit with `feat(experiments): 12-month true GP curve`.
 
 ---
 

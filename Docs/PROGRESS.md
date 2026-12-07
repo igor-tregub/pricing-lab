@@ -503,3 +503,18 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Deviations:** none; see D106–D110. The README clustering screenshot was retaken afterwards (`SCREENS=clustering` in the screenshot script).
 - **Open issues:** none.
 - **Next:** none in the plan.
+
+## Task 28: 12-month true GP curve (2026-12-07)
+
+- **Branch / PR:** `task-28-annual-true-curve`, PR to follow
+- **Built:**
+  - `runner.py`: `_true_curve` takes a number of days; `RunData.true_curve_annual` is the same curve over 365 days from the test's start. `readout.py`: `GroundTruth.true_curve_annual` and `true_best_x_annual`, empty in older readouts.
+  - Readout page: with the ground truth revealed, the GP chart adds the 12-month true curve, and one sentence compares the true best price over the test with the one over 12 months.
+- **Tests:** backend 272 passed (5 new); frontend 67 passed (2 new); build clean.
+- **Time and memory** (a copy of the 50k database, everyone, 84 days, three variants): 9.9 s to run and read out, of which 3.2 s is the new curve; peak 428 MB (limit 450 MB).
+- **On a copy of your database** (everyone, −15/+15/+30 bps, 28 days): estimated best +18.4% [+14.6%, +24.9%]; true best +30% or more over the 28 days, 0% over 12 months. In the unit test's default market: +10% over 28 days, 0% over a year.
+- **Browser check:** both true curves and the comparison sentence render when the ground truth is revealed.
+- **Deviations:** the churn test uses the default market instead of a stronger churn response: the gap already shows there. See D111–D113.
+- **Open issues:** peak memory is 22 MB above Task 26's on the same load, nearer the 450 MB limit.
+- **Next:** none in the plan.
+
