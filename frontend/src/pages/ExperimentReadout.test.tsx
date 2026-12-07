@@ -42,6 +42,7 @@ const PRICE: NonNullable<Readout['price_response']> = {
 }
 
 let priceResponse: Readout['price_response'] = undefined
+let annualCurve: Pick<Readout['ground_truth'], 'true_curve_annual' | 'true_best_x_annual'> = {}
 
 function readout(trust: Readout['trust'], annual: Readout['variants'][number]['annual_impact'] = undefined): Readout {
   return {
@@ -57,6 +58,7 @@ function readout(trust: Readout['trust'], annual: Readout['variants'][number]['a
       true_annual_effect_per_customer: annual ? { A: 10.5 } : {},
       true_curve: [{ x: -0.3, gp_rel: -0.38 }, { x: 0, gp_rel: 0 }, { x: 0.3, gp_rel: 0.085 }],
       true_best_x: 0.3,
+      ...annualCurve,
     },
     params_version: 1, power: null, trust, price_response: priceResponse,
   }
@@ -167,6 +169,25 @@ describe('ExperimentReadout price response', () => {
     setup(TRUST)
     await userEvent.setup().click(await screen.findByRole('button', { name: /ground truth/i }))
     expect(screen.getByText(/True best price change: \+30\.0% or more/)).toBeInTheDocument()
+  })
+
+  it('compares the true best price over the test with the one over 12 months', async () => {
+    priceResponse = PRICE
+    annualCurve = { true_curve_annual: [{ x: -0.3, gp_rel: -0.2 }, { x: -0.05, gp_rel: 0.01 }, { x: 0, gp_rel: 0 }, { x: 0.3, gp_rel: -0.4 }], true_best_x_annual: -0.05 }
+    setup(TRUST)
+    expect(screen.queryByText(/over 12 months/)).not.toBeInTheDocument()
+    await userEvent.setup().click(await screen.findByRole('button', { name: /ground truth/i }))
+    expect(screen.getByText(/True best price change: \+30\.0% or more over the test's 28 days, −5\.0% over 12 months/)).toBeInTheDocument()
+    annualCurve = {}
+  })
+
+  it('leaves out the 12-month best price for a readout stored before it', async () => {
+    priceResponse = PRICE
+    annualCurve = {}
+    setup(TRUST)
+    await userEvent.setup().click(await screen.findByRole('button', { name: /ground truth/i }))
+    expect(screen.getByText(/True best price change: \+30\.0% or more/)).toBeInTheDocument()
+    expect(screen.queryByText(/over 12 months/)).not.toBeInTheDocument()
   })
 
   it('is hidden for a readout stored before it', async () => {

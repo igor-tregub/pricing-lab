@@ -6,7 +6,9 @@ import pytest
 
 from app.db import connect
 from app.experiments.models import ExperimentSpec, PriceOverride, Variant
-from app.experiments.runner import run_experiment
+from app.experiments.runner import CURVE_GRID, TRUTH_DAYS, _true_curve, run_experiment
+from app.market.engine import Population
+from app.market.params import MarketParams
 from app.pricing.corridors import CORRIDORS_BY_ID
 from app.segments.rules import Rule
 from app.segments.store import create_segment
@@ -112,3 +114,43 @@ def test_segment_snapshot_and_power(conn, run):
     name, ids = run.segments[1]
     assert name == "UK" and set(ids) <= set(run.assignment.customer_id)
     assert run.power is None  # no MDE in the spec, so no suggestion
+
+
+def test_true_curve_annual_on_the_run(run):
+    assert [x for x, _ in run.true_curve_annual] == list(CURVE_GRID)
+    assert dict(run.true_curve_annual)[0.0] == 0
+    assert run.true_curve_annual != run.true_curve  # 365 days, not the test's 28
+
+
+def _population(n: int = 4000) -> tuple[Population, pd.DataFrame]:
+    rng = np.random.default_rng(0)
+    pop = Population(
+        customer_id=np.arange(n),
+        base_daily_rate=np.full(n, 0.1),
+        corridor_rate=np.full(n, 0.1),
+        amount_mu=np.full(n, 5.5),
+        amount_sigma=np.full(n, 0.5),
+        sensitivity=rng.lognormal(0, 0.3, n),
+        active_from=np.full(n, np.datetime64("2025-01-01", "D")),
+        churned=np.zeros(n, dtype=bool),
+    )
+    old = pd.DataFrame({"fee_eur": np.full(n, 2.0), "fx_margin_bps": np.full(n, 100.0), "cost_fixed_eur": np.full(n, 0.5), "cost_bps": np.full(n, 30.0)})
+    return pop, old
+
+
+def test_true_curve_over_365_days_has_the_grid_and_zero_at_no_change(conn):
+    pop, old = _population()
+    curve = _true_curve(pop, old, MarketParams(), today(conn) + timedelta(days=1), spec(), TRUTH_DAYS)
+    assert [x for x, _ in curve] == list(CURVE_GRID)
+    assert dict(curve)[0.0] == 0
+
+
+def test_the_12_month_best_price_is_lower_than_the_test_periods(conn):
+    """Customers a rise drives away keep costing GP after the test (decision 33): +10% over 28 days, 0% over a year."""
+    pop, old = _population()
+    params = MarketParams()
+    start = today(conn) + timedelta(days=1)
+    short = _true_curve(pop, old, params, start, spec(), DAYS)
+    annual = _true_curve(pop, old, params, start, spec(), TRUTH_DAYS)
+    best = lambda c: max(c, key=lambda p: p[1])[0]  # noqa: E731
+    assert best(annual) < best(short)
