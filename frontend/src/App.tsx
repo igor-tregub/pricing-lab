@@ -9,20 +9,27 @@ import ExperimentReadout from './pages/ExperimentReadout'
 import Experiments from './pages/Experiments'
 import MarketModel from './pages/MarketModel'
 import Pricing from './pages/Pricing'
+import RegenerateData from './pages/RegenerateData'
 import SegmentEdit from './pages/SegmentEdit'
 import SegmentsDashboard from './pages/SegmentsDashboard'
 import StyleGuide from './pages/StyleGuide'
 import Transfers from './pages/Transfers'
 
-/** The side panel's two groups (build decision D130): the experiment workflow first, then the data behind it. */
+/** The side panel, grouped by job (build decision D131, replacing D130): run tests, set prices and the market, look at
+ * the data. The guides sit in the footer. */
 const NAV: { title: string; items: { to: string; label: string }[] }[] = [
   {
-    title: 'Experiment',
+    title: 'Test',
     items: [
       { to: '/segments', label: 'Segments' },
       { to: '/clustering', label: 'Clustering' },
       { to: '/experiments', label: 'Experiments' },
-      { to: '/guide', label: 'Experiment guide' },
+    ],
+  },
+  {
+    title: 'Configure',
+    items: [
+      { to: '/pricing', label: 'Pricing' },
       { to: '/market', label: 'Market model' },
     ],
   },
@@ -31,10 +38,15 @@ const NAV: { title: string; items: { to: string; label: string }[] }[] = [
     items: [
       { to: '/customers', label: 'Customers' },
       { to: '/transfers', label: 'Transfers' },
-      { to: '/pricing', label: 'Pricing' },
+      { to: '/regenerate', label: 'Regenerate data' },
     ],
   },
 ]
+
+const navItem = ({ isActive }: { isActive: boolean }) =>
+  `block rounded-control px-3 py-2.5 text-body ${
+    isActive ? 'bg-primary-tint font-semibold text-primary-hover' : 'font-medium text-ink-muted hover:bg-canvas hover:text-ink'
+  }`
 
 function Shell() {
   return (
@@ -47,23 +59,20 @@ function Shell() {
               {group.title}
             </div>
             {group.items.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  `block rounded-control px-3 py-2.5 text-body ${
-                    isActive ? 'bg-primary-tint font-semibold text-primary-hover' : 'font-medium text-ink-muted hover:bg-canvas hover:text-ink'
-                  }`
-                }
-              >
+              <NavLink key={item.to} to={item.to} className={navItem}>
                 {item.label}
               </NavLink>
             ))}
           </div>
         ))}
-        <NavLink to="/ui" className="mt-auto px-3 pt-6 text-small text-ink-subtle hover:text-ink">
-          Style guide
-        </NavLink>
+        <div className="mt-auto flex flex-col gap-1 border-t border-line pt-4">
+          <NavLink to="/guide" className={navItem}>
+            Experiment guide
+          </NavLink>
+          <NavLink to="/ui" className="px-3 pt-2 text-small text-ink-subtle hover:text-ink">
+            Style guide
+          </NavLink>
+        </div>
       </nav>
       <main className="flex min-w-0 flex-[999_1_560px] flex-col gap-6 p-8">
         <Outlet />
@@ -91,6 +100,7 @@ export default function App() {
         <Route path="experiments/:id" element={<ExperimentReadout />} />
         <Route path="guide" element={<ExperimentGuide />} />
         <Route path="market" element={<MarketModel />} />
+        <Route path="regenerate" element={<RegenerateData />} />
         <Route path="ui" element={<StyleGuide />} />
         <Route path="*" element={<ComingSoon title="Page not found" />} />
       </Route>

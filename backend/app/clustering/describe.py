@@ -14,6 +14,7 @@ from sklearn.tree import DecisionTreeClassifier
 from collections.abc import Iterable
 
 from app.clustering.kproto import split
+from app.customers.features import NEVER
 from app.segments.rules import Rule
 
 SEP = "="  # one-hot column name: "<attribute>=<value>"
@@ -78,6 +79,15 @@ def _to_rules(path: list[tuple[int, float, bool]], columns: list[str], num: list
                 upper[col] = min(upper.get(col, math.inf), v)
 
     rules: list[Rule] = []
+    # A split above NEVER / 2 can only separate never-senders (days_since_last = NEVER) from everyone else, since real
+    # values are at most the history's length. Say it as transfers in 12 months, not as a sentinel threshold.
+    never = "days_since_last"
+    if never in lower and lower[never] > NEVER / 2:
+        del lower[never]
+        rules.append(Rule(attribute="transfers_12m", op="eq", value=0))
+    if never in upper and upper[never] > NEVER / 2:
+        del upper[never]
+        rules.append(Rule(attribute="transfers_12m", op="gt", value=0))
     for attr in num:
         if attr in lower:
             rules.append(Rule(attribute=attr, op="gt", value=lower[attr]))
@@ -99,6 +109,8 @@ def _matches(features: pd.DataFrame, rules: list[Rule]) -> np.ndarray:
             mask &= (col > r.value).to_numpy()
         elif r.op == "lte":
             mask &= (col <= r.value).to_numpy()
+        elif r.op == "eq" and not isinstance(r.value, str):
+            mask &= (col == r.value).to_numpy()
         elif r.op == "eq":
             mask &= (col.astype(str) == r.value).to_numpy()
         elif r.op == "ne":
@@ -111,7 +123,8 @@ def propose_rules(
 ) -> ProposedRules:
     """Rules for one cluster from a one-vs-rest tree: the leaf predicting the cluster with the highest F1.
 
-    The tree sees only the selected attributes (None = all), so the rules describe what defined the cluster.
+    The tree sees only the selected attributes (None = all), so the rules describe what defined the cluster. The one
+    exception: a split that only separates never-senders becomes a rule on transfers in 12 months.
     """
     num, cat = split(attributes)
     x = _design(features, num, cat)

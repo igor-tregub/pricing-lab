@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, ApiError } from '../api/client'
-import type { MarketParams, MarketState, SeedStats } from '../api/types'
-import { Alert, Badge, Button, Card, ConfirmDialog, Field, PageHeader, Table, TableHead, Td, Th, Tr } from '../components/ui'
-import { count, day, decimal, pct, signedPct } from '../lib/format'
+import { api } from '../api/client'
+import type { MarketParams, MarketState } from '../api/types'
+import { Alert, Badge, Button, Card, Field, PageHeader, Table, TableHead, Td, Th, Tr } from '../components/ui'
+import { day, decimal, pct, signedPct } from '../lib/format'
+import { fieldErrors, num } from '../lib/forms'
 
 type Scalar = Exclude<keyof MarketParams, 'weekday_factors'>
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -26,27 +27,18 @@ function toForm(p: MarketParams): Form {
   return { ...f, weekday_factors: p.weekday_factors.map(String) }
 }
 
-function num(text: string): number {
-  const t = text.trim().replace(',', '.')
-  return t === '' ? NaN : Number(t)
-}
-
 function toParams(f: Form): MarketParams {
   const p = Object.fromEntries(FIELDS.map(({ key }) => [key, num(f[key])])) as Record<Scalar, number>
   return { ...p, weekday_factors: f.weekday_factors.map(num) as MarketParams['weekday_factors'] }
 }
 
-/** Field errors from FastAPI's 422 list, keyed by field name. */
-function fieldErrors(err: unknown): Record<string, string> {
-  if (!(err instanceof ApiError) || err.status !== 422) return {}
-  const detail = (err.body as { detail?: unknown })?.detail
-  if (!Array.isArray(detail)) return {}
-  const out: Record<string, string> = {}
-  for (const d of detail as { loc?: (string | number)[]; msg?: string }[]) {
-    const key = String(d.loc?.[1] ?? '')
-    if (key && !out[key]) out[key] = d.msg ?? 'Not valid.'
-  }
-  return out
+/** Field by field, so the order the server sends the keys in doesn't matter. NaN (a blank field) counts as a change. */
+function sameParams(a: MarketParams, b: MarketParams): boolean {
+  return (
+    FIELDS.every(({ key }) => a[key] === b[key]) &&
+    a.weekday_factors.length === b.weekday_factors.length &&
+    a.weekday_factors.every((v, i) => v === b.weekday_factors[i])
+  )
 }
 
 /** What the model does to one customer at sensitivity 1 for a change Δ in their total price (engine formulas). */
@@ -124,22 +116,8 @@ export default function MarketModel() {
   })
   const errors = fieldErrors(save.error)
 
-  const [seed, setSeed] = useState('42')
-  const [customers, setCustomers] = useState('50000')
-  const [confirm, setConfirm] = useState(false)
-  const regen = useMutation({
-    mutationFn: () => api.post<SeedStats>('/api/admin/regenerate', { seed: num(seed), n_customers: num(customers) }),
-    onSuccess: () => {
-      setConfirm(false)
-      qc.invalidateQueries()
-      setForm(null)
-    },
-    onError: () => setConfirm(false),
-  })
-  const regenErrors = fieldErrors(regen.error)
-
   const params = form ? toParams(form) : null
-  const dirty = form && state.data ? JSON.stringify(toParams(form)) !== JSON.stringify(state.data.params) : false
+  const dirty = form && state.data ? !sameParams(toParams(form), state.data.params) : false
 
   return (
     <>
@@ -213,46 +191,6 @@ export default function MarketModel() {
           </ul>
         </Card>
       )}
-
-      <Card title="Regenerate data">
-        <p className="text-control text-ink-muted">
-          Rebuild customers and 12 months of history from a seed, with the default market model. The same seed always gives the same data.
-        </p>
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Seed" className="w-40" inputMode="numeric" value={seed} onChange={(e) => setSeed(e.target.value)} error={regenErrors.seed} />
-          <Field
-            label="Customers"
-            className="w-48"
-            inputMode="numeric"
-            value={customers}
-            onChange={(e) => setCustomers(e.target.value)}
-            error={regenErrors.n_customers}
-            hint="100 to 100,000"
-          />
-          <Button variant="danger" onClick={() => setConfirm(true)} disabled={regen.isPending}>
-            Regenerate data…
-          </Button>
-        </div>
-        {regen.isSuccess && (
-          <Alert tone="info" title="Data regenerated.">
-            {count(regen.data.customers)} customers and {count(regen.data.transfers)} transfers in {decimal(regen.data.seconds, 1)} s.
-          </Alert>
-        )}
-        {regen.isError && Object.keys(regenErrors).length === 0 && <Alert tone="danger" title="Regeneration failed." />}
-      </Card>
-
-      <ConfirmDialog
-        open={confirm}
-        title="Regenerate the data?"
-        confirmLabel="Delete experiments and regenerate"
-        danger
-        busy={regen.isPending}
-        onCancel={() => setConfirm(false)}
-        onConfirm={() => regen.mutate()}
-      >
-        <p>This deletes all experiments. Segment definitions are kept.</p>
-        <p className="mt-2">Market model settings go back to the defaults (version 1). This takes a few seconds.</p>
-      </ConfirmDialog>
     </>
   )
 }

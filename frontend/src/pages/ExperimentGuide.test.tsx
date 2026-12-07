@@ -34,10 +34,10 @@ function setup(list: ExperimentSummary[], path = '/guide') {
 describe('ExperimentGuide', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('sits in the menu right after Experiments', async () => {
+  it('sits in the menu footer, beside the style guide', async () => {
     setup([])
     const links = within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link').map((l) => l.textContent)
-    expect(links.indexOf('Experiment guide')).toBe(links.indexOf('Experiments') + 1)
+    expect(links.indexOf('Style guide')).toBe(links.indexOf('Experiment guide') + 1)
     expect(await screen.findByRole('heading', { name: 'Experiment guide', level: 1 })).toBeInTheDocument()
   })
 

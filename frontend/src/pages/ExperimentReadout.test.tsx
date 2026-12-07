@@ -162,6 +162,8 @@ describe('ExperimentReadout summary', () => {
     setup(TRUST)
     const result = await screen.findByRole('region', { name: 'Result' })
     expect(result).toHaveTextContent(/clearly up by at least the MDE/)
+    // Labelled as the rule, so a reader doesn't take "X, or Y" for what happened
+    expect(result).toHaveTextContent(/Saved before reasons were recorded\. The rule for Scale: GP per customer is clearly up/)
   })
 
   it('folds the planning record until opened', async () => {

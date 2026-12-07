@@ -7,7 +7,6 @@ import type {
   Experiment,
   ExperimentSpec,
   Guardrail,
-  Overlap,
   PowerSuggestion,
   PriceOverride,
   PriceRow,
@@ -219,19 +218,16 @@ export default function ExperimentEdit() {
   const [showAll, setShowAll] = useState(false)
   const touch = (...keys: string[]) => setTouched((t) => [...t, ...keys.filter((k) => !t.includes(k))])
 
-  // --- Union size of the chosen segments ---
+  // --- Members per corridor of the chosen segments: the union size and the corridors to price ---
   const ids = form.segmentIds
-  const overlap = useQuery({
-    queryKey: ['overlap', ids],
-    queryFn: () => api.post<Overlap>('/api/segments/overlap', { segment_ids: ids }),
-    enabled: ids.length >= 2,
+  const corridors = useQuery({
+    queryKey: ['segment-corridors', ids],
+    queryFn: () => api.post<Record<string, number>>('/api/segments/corridors', { segment_ids: ids }),
+    enabled: ids.length >= 1,
   })
-  const union =
-    ids.length === 0
-      ? 0
-      : ids.length === 1
-        ? (segments.data?.find((s) => s.segment_id === ids[0])?.member_count ?? 0)
-        : overlap.data?.customers
+  const union = ids.length === 0 ? 0 : corridors.data && Object.values(corridors.data).reduce((a, n) => a + n, 0)
+  const targeted = ids.length > 0 && corridors.data ? Object.keys(corridors.data) : [...CORRIDOR_IDS]
+  const hidden = (prices.data ?? []).filter((c) => !targeted.includes(c.corridor_id)).length
 
   // --- Power suggestion ---
   const mde = num(form.mdePct)
@@ -335,6 +331,7 @@ export default function ExperimentEdit() {
   return (
     <>
       <PageHeader
+        sticky
         breadcrumb={<>{breadcrumb} / {isNew ? 'New' : <span className="font-mono">{id}</span>}</>}
         title={isNew ? 'New experiment' : form.name || 'Experiment'}
         actions={
@@ -466,6 +463,8 @@ export default function ExperimentEdit() {
       <Card title="3. Variant prices">
         <p className="text-control text-ink-muted">
           Change every corridor at once in the first row, or type a corridor's own price. Blank cells keep the default.
+          {hidden > 0 &&
+            ` ${hidden} ${hidden === 1 ? 'corridor has' : 'corridors have'} no customers in these segments and ${hidden === 1 ? 'is' : 'are'} not shown.`}
         </p>
         {form.variants.map((v, i) => (
           <div key={v.name} className="flex flex-col gap-2">
@@ -473,7 +472,7 @@ export default function ExperimentEdit() {
             <PriceOverrideTable
               name={v.name}
               base={prices.data ?? []}
-              targetedCorridors={[...CORRIDOR_IDS]}
+              targetedCorridors={targeted}
               value={v.overrides}
               onChange={(overrides) => {
                 touch('variants')
@@ -589,15 +588,7 @@ export default function ExperimentEdit() {
       </Card>
 
       {/* 6. Checks */}
-      <Card
-        id="checks"
-        title="6. Checks"
-        actions={
-          <Button size="sm" onClick={() => validation.refetch()} disabled={!spec || validation.isFetching}>
-            {validation.isFetching ? 'Checking…' : 'Validate'}
-          </Button>
-        }
-      >
+      <Card id="checks" title="6. Checks" className="scroll-mt-32">
         {issues.length === 0 && settled ? (
           <Alert tone="info" title="Ready to run.">
             Membership is frozen at launch; the run takes a few seconds.
@@ -605,7 +596,9 @@ export default function ExperimentEdit() {
         ) : visibleIssues.length > 0 ? (
           <IssueList issues={visibleIssues} />
         ) : (
-          <p className="text-control text-ink-muted">Problems show here as you fill in the form, and all of them when you press Run.</p>
+          <p className="text-control text-ink-muted">
+            {validation.isFetching ? 'Checking…' : 'Problems show here as you fill in the form, and all of them when you press Run experiment.'}
+          </p>
         )}
         {runIssues && <IssueList issues={runIssues} />}
         {run.isError && !runIssues && <Alert tone="danger" title="The run failed.">Try again; if it keeps failing, check the backend log.</Alert>}

@@ -558,3 +558,17 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Deviations:** the help is built into `Card` and `Disclosure` (D124); the guide links key ideas to its glossary instead of repeating them (D125). See D124–D130. The readout screenshot was retaken (`SCREENS=experiment-readout`).
 - **Open issues:** the wording of every text awaits the owner's review in the PR.
 - **Next:** none in the plan.
+
+## Task 32: UX review fixes: menu, actions, price table and readable rules (2026-12-07)
+
+- **Branch / PR:** `task-32-ux-review-fixes`, PR_LINK
+- **Built:**
+  - Menu grouped by job (Test, Configure, Data; guides in the footer); Regenerate data on its own page.
+  - Market model: "Save as new version" disabled until something changes (it compared JSON whose key order differed from the server's).
+  - New experiment: sticky header with Save draft and Run; no Validate button; only the chosen segments' corridors are priced; empty price cells with "New fee" and "New FX" columns; the union size is now correct for two or more segments.
+  - `POST /api/segments/corridors`; cluster rules say "Transfers, 12 months = 0" instead of a 9999-sentinel threshold; old readouts label their general verdict sentence.
+- **Tests:** backend 293 passed (8 new); frontend 127 passed (9 new or rewritten); build clean; no new lint warnings; `make e2e` hero test passes against a fresh app.
+- **Browser check** (the dev app at 1440 px): Save disabled on load; menu groups and Regenerate page; UK + Low Germany shows "36,459 customers in the union" (28,379 + 8,080), UK alone shows 6 corridors and "6 corridors … are not shown"; a +€0.10 bulk change shows "€1.09 (+€0.10)"; the header stays at the top while scrolling; Experiment 4 reads "Saved before reasons were recorded. The rule for Stop: …"; a k = 4 clustering proposes "Transfers, 12 months = 0". All README screenshots retaken from a fresh app on port 8001.
+- **Deviations:** not a plan task; added as Task 32. The union-size bug was found while building the corridor filter (D134). See D131–D137.
+- **Open issues:** the minor findings of the critique (breadcrumbs with ids, duplicate Edit link, cluster names, help panels that push content down, repeated "How to read this" names) are not in this task.
+- **Next:** none in the plan.

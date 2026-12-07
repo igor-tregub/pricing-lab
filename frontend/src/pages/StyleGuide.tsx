@@ -251,6 +251,10 @@ export default function StyleGuide() {
               Small ghost
             </Button>
           </div>
+          <p className="text-control text-ink-muted">
+            One primary per screen, in the page header. On a long form the header is <code>sticky</code>, so the primary action
+            stays in reach (New experiment).
+          </p>
         </Card>
 
         <Card title="Field and Select">
