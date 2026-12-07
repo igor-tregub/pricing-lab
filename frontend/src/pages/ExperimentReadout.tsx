@@ -105,7 +105,9 @@ const TH = 'label px-3 py-2 text-left'
 const TD = 'px-3 py-2'
 
 /** GP change vs price change: the arms as points, the fitted curve, and the true curve when revealed. */
-function CurveChart({ curve, trueCurve }: { curve: GpCurve; trueCurve: { x: number; gp_rel: number }[] | null }) {
+type TrueCurve = { x: number; gp_rel: number }[]
+
+function CurveChart({ curve, trueCurve, trueAnnual }: { curve: GpCurve; trueCurve: TrueCurve | null; trueAnnual: TrueCurve | null }) {
   const xs = curve.points.map((p) => p.x)
   const [lo, hi] = [Math.min(0, ...xs), Math.max(0, ...xs)]
   const pad = (hi - lo) * 0.25
@@ -127,9 +129,21 @@ function CurveChart({ curve, trueCurve }: { curve: GpCurve; trueCurve: { x: numb
             <Line
               data={trueCurve.map((p) => ({ x: p.x, y: p.gp_rel }))}
               dataKey="y"
-              name="True curve"
+              name={trueAnnual ? 'True curve, test period' : 'True curve'}
               stroke={COLORS.inkSubtle}
               strokeDasharray="6 4"
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+          )}
+          {trueAnnual && (
+            <Line
+              data={trueAnnual.map((p) => ({ x: p.x, y: p.gp_rel }))}
+              dataKey="y"
+              name="True curve, 12 months"
+              stroke={COLORS.ink}
+              strokeDasharray="2 3"
               strokeWidth={2}
               dot={false}
               isAnimationActive={false}
@@ -150,9 +164,11 @@ function PriceResponseCard({ pr, readout, truth }: { pr: PriceResponse; readout:
   const variants = Object.keys(pr.x_by_arm).filter((a) => a !== 'control')
   const trueCurve = readout.ground_truth.true_curve ?? []
   const trueBest = readout.ground_truth.true_best_x
+  const trueAnnual = readout.ground_truth.true_curve_annual ?? []
+  const trueBestAnnual = readout.ground_truth.true_best_x_annual
   const gridMax = Math.max(...trueCurve.map((p) => p.x))
   const gridMin = Math.min(...trueCurve.map((p) => p.x))
-  const edge = trueBest == null ? '' : trueBest >= gridMax ? ' or more' : trueBest <= gridMin ? ' or less' : ''
+  const atEdge = (x: number) => `${signedPct(x)}${x >= gridMax ? ' or more' : x <= gridMin ? ' or less' : ''}`
   const curve = pr.curve
   return (
     <Card title="Price response" actions={<Exploratory />}>
@@ -188,7 +204,7 @@ function PriceResponseCard({ pr, readout, truth }: { pr: PriceResponse; readout:
       <p className="text-small text-ink-muted">Elasticity of transfers: the % change in transfers per customer for each 1% change in price.</p>
       {curve ? (
         <>
-          <CurveChart curve={curve} trueCurve={truth && trueCurve.length ? trueCurve : null} />
+          <CurveChart curve={curve} trueCurve={truth && trueCurve.length ? trueCurve : null} trueAnnual={truth && trueAnnual.length ? trueAnnual : null} />
           <p className="text-body">
             {curve.in_range && curve.best_x != null
               ? curve.best_ci
@@ -201,7 +217,11 @@ function PriceResponseCard({ pr, readout, truth }: { pr: PriceResponse; readout:
         <p className="text-body text-ink-muted">The GP curve and best price need two or more variants at different prices.</p>
       )}
       {truth && trueBest != null && trueCurve.length > 0 && (
-        <p className="text-body font-semibold">True best price change: {signedPct(trueBest)}{edge} (simulated from {signedPct(gridMin)} to {signedPct(gridMax)}).</p>
+        <p className="text-body font-semibold">
+          True best price change: {atEdge(trueBest)}
+          {trueBestAnnual != null && trueAnnual.length > 0 && ` over the test's ${readout.duration_days} days, ${atEdge(trueBestAnnual)} over 12 months`} (simulated
+          from {signedPct(gridMin)} to {signedPct(gridMax)}).
+        </p>
       )}
     </Card>
   )

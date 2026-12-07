@@ -742,3 +742,22 @@ The user picks the clustering attributes and asks for the elbow chart with a but
 - If wrong: returning to an earlier selection recomputes it.
 - Decided by: owner (no caching), Claude (keeping runs for saving).
 
+## [Task 28: 12-month true GP curve](superpowers/plans/2026-12-03-pricing-prototype.md#task-28-12-month-true-gp-curve) · [PR #12](https://github.com/igor-tregub/pricing-lab/pull/12)
+
+The ground truth adds a true GP curve over 365 days with its own true best price, next to the curve over the test's days (decision 33).
+
+**D111. The 12-month curve is drawn in the darkest ink as a dotted line, and the test-period curve keeps its grey dashes; the legend names them "True curve, test period" and "True curve, 12 months".**
+- Why: both are ground truth, so neither takes an arm colour or the fitted curve's blue; a different dash pattern and shade tells them apart without a new token.
+- If wrong: a new chart colour in `lib/tokens.ts` and `index.css`.
+- Decided by: Claude.
+
+**D112. One sentence gives both true best prices ("+30.0% or more over the test's 28 days, 0.0% over 12 months"), each with "or more" / "or less" at the grid's edge; readouts stored before Task 28 keep the old sentence.**
+- Why: the gap between the two is the point of the feature, so they sit side by side; the edge labels work as before.
+- If wrong: none.
+- Decided by: Claude.
+
+**D113. The 12-month curve runs its own 13 simulations instead of reusing the true 12-month effect's.**
+- Why: that effect simulates each arm at its own price; the curve needs everyone at each grid price. On 50k customers, 84 days, three variants the readout takes 9.9 s (3.2 s for the new curve) with a peak of 428 MB, under the 450 MB limit.
+- If wrong: one simulation pass that records totals at both the test's end and day 365 would roughly halve the cost of the two curves.
+- Decided by: Claude.
+

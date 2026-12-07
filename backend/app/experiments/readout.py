@@ -121,6 +121,8 @@ class GroundTruth(BaseModel):
     true_annual_effect_per_customer: dict[str, float] = {}  # decision 26; empty in readouts before Task 25
     true_curve: list[TruePoint] = []  # decision 28; empty in readouts before Task 26
     true_best_x: float | None = None
+    true_curve_annual: list[TruePoint] = []  # decision 33; empty in readouts before Task 28
+    true_best_x_annual: float | None = None
 
 
 class Readout(BaseModel):
@@ -259,7 +261,7 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
         curve=gp_curve(m, x_by_arm, seed=spec.seed * 10_000 + 800),
     )
     true_curve = [TruePoint(x=x, gp_rel=y) for x, y in run.true_curve]
-    true_best_x = max(true_curve, key=lambda p: p.gp_rel).x if true_curve else None
+    true_curve_annual = [TruePoint(x=x, gp_rel=y) for x, y in run.true_curve_annual]
     trust = TrustChecks(srm=srm_check(n_by_arm, spec.arm_shares()), balance=balance_check(m, arms, spec.seed * 10_000 + 900))
     by_arm = m.groupby("arm")
     sens = pd.Series(run.sensitivity).rename_axis("customer_id").rename("s").reset_index()
@@ -289,10 +291,17 @@ def build_readout(run: RunData, spec: ExperimentSpec) -> Readout:
             estimate_vs_truth=checks,
             true_annual_effect_per_customer=run.annual_truth,
             true_curve=true_curve,
-            true_best_x=true_best_x,
+            true_best_x=_peak(true_curve),
+            true_curve_annual=true_curve_annual,
+            true_best_x_annual=_peak(true_curve_annual),
         ),
         params_version=run.params_version,
         power=run.power,
         trust=trust,
         price_response=price_response,
     )
+
+
+def _peak(curve: list[TruePoint]) -> float | None:
+    """The price change where a true curve is highest (decisions 28 and 33)."""
+    return max(curve, key=lambda p: p.gp_rel).x if curve else None

@@ -244,6 +244,9 @@ export interface Readout {
     /** Task 26 (decision 28); absent or empty in readouts stored before it. */
     true_curve?: { x: number; gp_rel: number }[]
     true_best_x?: number | null
+    /** Task 28 (decision 33); absent or empty in readouts stored before it. */
+    true_curve_annual?: { x: number; gp_rel: number }[]
+    true_best_x_annual?: number | null
   }
   params_version: number
   power: PowerSuggestion | null

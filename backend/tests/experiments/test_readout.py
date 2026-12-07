@@ -196,6 +196,21 @@ def test_true_curve(three):
     assert Readout.model_validate_json(three.model_dump_json()).ground_truth.true_curve == gt.true_curve
 
 
+def test_true_curve_annual(three):
+    gt = three.ground_truth
+    assert [p.x for p in gt.true_curve_annual] == pytest.approx([x / 100 for x in range(-30, 31, 5)])
+    assert next(p.gp_rel for p in gt.true_curve_annual if p.x == 0) == 0
+    assert gt.true_best_x_annual == max(gt.true_curve_annual, key=lambda p: p.gp_rel).x
+    assert Readout.model_validate_json(three.model_dump_json()).ground_truth.true_curve_annual == gt.true_curve_annual
+
+
+def test_a_readout_stored_before_the_annual_curve_still_loads(three):
+    data = json.loads(three.model_dump_json())
+    del data["ground_truth"]["true_curve_annual"], data["ground_truth"]["true_best_x_annual"]
+    gt = Readout.model_validate(data).ground_truth
+    assert gt.true_curve_annual == [] and gt.true_best_x_annual is None
+
+
 def test_one_variant_has_elasticity_but_no_curve(readout):
     r, _ = readout
     assert r.price_response is not None and r.price_response.curve is None
