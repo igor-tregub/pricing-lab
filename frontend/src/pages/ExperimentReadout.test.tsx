@@ -174,18 +174,24 @@ describe('ExperimentReadout summary', () => {
 })
 
 describe('ExperimentReadout 12-month impact', () => {
-  it('shows both scenarios as a range, with their CIs, the population and the assumptions', async () => {
+  it('shows each churn scenario on its own, with its CI, the population and the assumptions', async () => {
     setup(TRUST, ANNUAL)
-    expect(await screen.findAllByText('€40k to €120k')).toHaveLength(2) // summary and the 12-month section
-    expect(screen.getByText(/last all year: €120k \[\+€50k, \+€190k\]/)).toBeInTheDocument()
-    expect(screen.getByText(/fade within 3 months: €40k \[\+€10k, \+€70k\]/)).toBeInTheDocument()
-    expect(screen.getByText(/all 10,000 customers in the segments/)).toBeInTheDocument()
-    expect(screen.getByText(/No new customers join\./)).toBeInTheDocument()
+    expect(await screen.findAllByText('€40k to €120k')).toHaveLength(1) // the Result card keeps the range
+    const section = screen.getByRole('region', { name: '12-month impact' })
+    const lasting = within(section).getByRole('group', { name: 'Churn change lasts all year' })
+    expect(lasting).toHaveTextContent('€120k')
+    expect(lasting).toHaveTextContent('95% CI [+€50k, +€190k]')
+    const fading = within(section).getByRole('group', { name: 'Churn change fades within 3 months' })
+    expect(fading).toHaveTextContent('€40k')
+    expect(fading).toHaveTextContent('95% CI [+€10k, +€70k]')
+    expect(within(section).getByText(/all 10,000 customers in the segments/)).toBeInTheDocument()
+    expect(within(section).getByText(/No new customers join\./)).toBeInTheDocument()
   })
 
   it('keeps the straight-line figure for a readout stored before the projection', async () => {
     setup(TRUST)
     expect(await screen.findAllByText('€50k')).toHaveLength(2) // summary and the 12-month section
+    expect(screen.queryByRole('group', { name: 'Churn change lasts all year' })).not.toBeInTheDocument()
     expect(screen.queryByText(/No new customers join/)).not.toBeInTheDocument()
   })
 
@@ -195,7 +201,8 @@ describe('ExperimentReadout 12-month impact', () => {
     const section = await screen.findByRole('region', { name: '12-month impact' })
     expect(within(section).getByText('Variant A')).toBeInTheDocument()
     expect(within(section).getByText('Variant B')).toBeInTheDocument()
-    expect(within(section).getAllByText(/last all year: €120k/)).toHaveLength(2)
+    expect(within(section).getAllByRole('group', { name: 'Churn change lasts all year' })).toHaveLength(2)
+    expect(within(section).getAllByRole('group', { name: 'Churn change fades within 3 months' })).toHaveLength(2)
     expect(within(section).getAllByText(/No new customers join\./)).toHaveLength(1)
     withB = false
   })

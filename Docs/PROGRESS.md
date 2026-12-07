@@ -550,10 +550,10 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Built:**
   - `content/experimentHelp.ts`: the glossary (24 terms), each of the 11 readout sections' title, description and help (what it shows, key ideas, how to read it), the six chapters and the guide's four steps; one source for the readout and the guide.
   - UI kit and style guide: `Card` and `Disclosure` take `description` and `help` (a "How to read this" button opens the help panel; closed by default, each on its own, also on folded sections); `ChapterLabel`.
-  - Readout: six numbered chapters (The answer; What we tested; The evidence; What it means; Digging deeper (exploratory); Check against reality); the 12-month impact is one section with a row per variant and the assumptions once; the evidence cards hold the metric rows only; every helper links to its part of the guide.
+  - Readout: six numbered chapters (The answer; What we tested; The evidence; What it means; Digging deeper (exploratory); Check against reality); the 12-month impact is one section with a row per variant, each churn scenario in its own tile (D129), and the assumptions once; the evidence cards hold the metric rows only; every helper links to its part of the guide.
   - Experiment guide (`/guide`, in the menu after Experiments): the steps linked to their screens, every concept with an anchor, how to read each section with live examples (verdicts, intervals, a 12-month range), and a link to the latest completed readout.
 - **Tests:** frontend 117 passed (23 new or rewritten); backend unchanged; build clean; no new lint warnings; `make e2e` hero test passes against the branch's app.
 - **Browser check** (a fresh database on port 8001): the readout at 1440 and 800 px shows the chapters, descriptions and 11 helpers; a helper's guide link lands on its section; the guide links to the latest readout.
-- **Deviations:** the help is built into `Card` and `Disclosure` (D124); the guide links key ideas to its glossary instead of repeating them (D125). See D124–D128. The readout screenshot was retaken (`SCREENS=experiment-readout`).
+- **Deviations:** the help is built into `Card` and `Disclosure` (D124); the guide links key ideas to its glossary instead of repeating them (D125). See D124–D129. The readout screenshot was retaken (`SCREENS=experiment-readout`).
 - **Open issues:** the wording of every text awaits the owner's review in the PR.
 - **Next:** none in the plan.

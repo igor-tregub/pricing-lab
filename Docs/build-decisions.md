@@ -850,3 +850,8 @@ The readout is regrouped into six chapters, every section gets a plain descripti
 - If wrong: none.
 - Decided by: Claude.
 
+**D129. The 12-month section shows the two churn scenarios as separate tiles per variant (label, total, CI, what it assumes) instead of one range with both scenarios in a sentence; the Result card keeps the range.**
+- Why: the owner found the two scenarios hard to read in one sentence. The help now says how to read them together, and that the verdict doesn't use them.
+- If wrong: none.
+- Decided by: owner.
+

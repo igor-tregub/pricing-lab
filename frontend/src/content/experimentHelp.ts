@@ -250,14 +250,16 @@ export const SECTIONS: Record<SectionId, SectionText> = {
   },
   annual: {
     title: '12-month impact',
-    description: 'What each variant’s price would do to gross profit over a year if it went to everyone in the segments.',
+    description: 'What each variant’s price would do to gross profit over a year if it went to everyone in the segments, under two assumptions about churn.',
     help: {
-      shows: 'Per variant, a projected range of the change in total gross profit over 12 months, with each churn scenario and its interval.',
+      shows: 'Per variant, the projected change in total gross profit over 12 months in two scenarios, side by side: the change in churn lasts all year, or it fades within three months. Each has its own interval.',
       ideas: ['projection', 'churn_scenarios', 'seasonality', 'confidence_interval'],
       read: [
-        'The large number is the range between the two churn scenarios; the truth can still lie outside it.',
+        'Read the two scenarios as the edges of what to expect: the truth is usually between them, but can lie outside.',
+        'If both are positive, the price pays off over a year either way; if they point in opposite directions, the outcome depends on how long the change in churn lasts.',
+        'Check each scenario’s interval: if it spans zero, that scenario can’t tell a gain from a loss.',
         'A short test can’t see every customer who leaves later, so a price rise can look better in the test than over a year.',
-        'The assumptions under the rows say what the projection takes for granted.',
+        'The verdict doesn’t use these numbers: it follows the pre-registered rule, which judges GP per customer during the test.',
       ],
     },
   },
