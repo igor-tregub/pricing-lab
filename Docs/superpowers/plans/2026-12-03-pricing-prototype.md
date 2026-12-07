@@ -1195,6 +1195,35 @@ The user chooses which attributes the clustering uses, and the elbow chart is co
 
 ---
 
+## 12-month true GP curve (Task 28)
+
+Requested by the owner after the plan was complete (decision log 33).
+
+### Task 28: 12-month true GP curve
+
+The ground truth shows which price is truly best over a year next to the best over the test's days, so the reader sees that the price that wins a short test isn't the one to roll out (decision 33).
+
+**Files:**
+- Modify: `backend/app/experiments/runner.py` (`_true_curve` takes a number of days; `RunData.true_curve_annual`), `backend/app/experiments/readout.py`, `frontend/src/api/types.ts`, `frontend/src/pages/ExperimentReadout.tsx`, `frontend/src/lib/tokens.ts` and `frontend/src/index.css` only if the second line needs a new colour. Test: `backend/tests/experiments/test_runner.py`, `backend/tests/experiments/test_readout.py`, `frontend/src/pages/ExperimentReadout.test.tsx`
+
+**Interfaces:**
+- Produces:
+  - `_true_curve(pop, old, params, start, spec, days: int) -> list[tuple[float, float]]`: unchanged method (`CURVE_GRID`, fee and FX margin scaled by `1 + x`, `simulate_totals`, same seed, relative to x = 0), over `days`. `RunData.true_curve` uses `spec.duration_days`; the new `RunData.true_curve_annual` uses `TRUTH_DAYS` (365).
+  - `GroundTruth.true_curve_annual: list[TruePoint] = []` and `true_best_x_annual: float | None = None`, the curve's highest point. Both default to empty, so readouts stored before Task 28 still load.
+- UI: on the "Price response" chart, when the ground truth is revealed, the 12-month true curve is drawn beside the test-period true curve in a different line style and named in the legend. A sentence compares the two true best prices, e.g. "True best price: +15% over the test's 28 days, +5% over 12 months", with "or more" / "or less" at the grid's edge, as for the test-period curve. Readouts without the 12-month curve show neither. The estimated curve is unchanged. Not added to `make validate` (decision 29).
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-28-annual-true-curve`.
+- [ ] **Step 2: Write failing tests:**
+  - `_true_curve` over 365 days returns 13 points with 0 at x = 0;
+  - with a strong churn response (high `churn_weight`), the 12-month true best price is lower than the test-period one;
+  - a real readout has `true_curve_annual` (13 points) and `true_best_x_annual`, and round-trips as JSON; a stored readout without them still loads;
+  - the page draws the second curve and the comparison sentence only when the ground truth is revealed, and shows neither for a readout without the 12-month curve.
+- [ ] **Step 3:** Run the tests. Expected: FAIL.
+- [ ] **Step 4:** Implement. Re-check the 50k, 84-day, three-variant readout time and memory as in Task 26 (6.2 s, 406 MB; limit 450 MB). Expected: about 2.5 s slower (13 runs of 365 days took 3.3 s on 50k synthetic customers).
+- [ ] **Step 5:** Run `make test` and `npm run build`; check the page in the browser. Update the README's methodology. Commit with `feat(experiments): 12-month true GP curve`.
+
+---
+
 ## Self-review notes
 
 - **Environment and workflow:** Task 0 Part A sets up tools, GitHub, `gh` and a private repo before Task 1; Part B covers Docker, Render, going public and branch protection around Task 22. Every task from Task 1 on is one branch and one PR, with CI (added in Task 1) green before the user squash-merges.
