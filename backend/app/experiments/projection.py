@@ -15,6 +15,10 @@ A 28-day test can't tell these apart: price-sensitive customers leave first, so 
 the test's average (Task 25 finding, D98). The effect is variant minus control per customer, each scenario with
 a percentile bootstrap CI that resamples customers within each arm. The frame needs columns arm, gp,
 active_days and churned (0/1, churned during the test).
+
+With a gp_pre column (each customer's GP over the same number of days before the test), each customer's test GP is
+first adjusted with CUPED, θ pooled over both arms and computed once, as for the main GP result (decision 34): a
+chance head start in one arm is then not multiplied over the year. Churn is not adjusted.
 """
 
 from datetime import date, timedelta
@@ -24,7 +28,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel
 
-from app.experiments.analysis import Estimate, _rel
+from app.experiments.analysis import Estimate, _rel, cuped
 from app.experiments.models import CONTROL
 
 HORIZON = 365
@@ -34,7 +38,8 @@ ASSUMPTIONS = [
     "Two scenarios for churn: the test's churn rates last all year, or the variant's difference from control fades "
     "to nothing over the 3 months after the test.",
     "Customers who churn don't come back, and no new customers join.",
-    "GP per active customer-day stays at the test's average, with the season removed using last year's history.",
+    "GP per active customer-day stays at the test's average, adjusted for each customer's GP before the test (CUPED), "
+    "with the season removed using last year's history.",
     "The range is between the two scenarios; the truth can lie outside it.",
 ]
 
@@ -122,6 +127,9 @@ def project_annual(
     season: float = 1.0,
 ) -> Projection:
     """Variant `arm` minus control: projected GP per customer over `horizon` days, both scenarios, with CIs."""
+    m = m[m["arm"].isin([arm, CONTROL])]
+    if "gp_pre" in m.columns:
+        m = m.assign(gp=cuped(m["gp"].to_numpy(dtype=float), m["gp_pre"].to_numpy(dtype=float)))
     t, c = m[m["arm"] == arm], m[m["arm"] == CONTROL]
     ct, cc = _arrays(t), _arrays(c)
     nt, nc = len(t), len(c)

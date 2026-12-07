@@ -56,7 +56,7 @@ Every random draw is taken in a fixed order that doesn't depend on price (common
   - **Hold:** the effect is clearly smaller than the MDE either way.
   - **Unclear:** anything else.
 - **Trust checks:** every readout opens with a sample ratio check (customers per arm against the planned split, chi-squared, failing below p = 0.001) and a pre-period balance check. A failed split check shows a warning and marks the verdict untrusted.
-- **12-month GP impact:** projected from the test data only and scaled to every customer in the segments, as a range between two churn scenarios: the test's churn rates last all year, or the variant's difference fades over three months. GP per day has December's boost removed using last year's history. The range is wide on purpose: a short test can't see that price-sensitive customers leave first, so survivors churn less than the test shows.
+- **12-month GP impact:** projected from the test data only and scaled to every customer in the segments, as a range between two churn scenarios: the test's churn rates last all year, or the variant's difference fades over three months. GP per day is adjusted for each customer's GP before the test (CUPED), so a chance head start in one arm isn't multiplied over the year, and has December's boost removed using last year's history. The range is wide on purpose: a short test can't see that price-sensitive customers leave first, so survivors churn less than the test shows.
 - **Price response** (exploratory): each variant's price change (the average change in its customers' total price) and elasticity of transfers with a CI; with two or more variants, a quadratic GP curve through control and the variants with the best price and a bootstrap CI, shown only inside the tested range. The ground truth adds the true curve over the test's days and a second one over 12 months, each with its true best price: customers a price rise drives away keep costing GP after the test, so the 12-month best is often lower.
 - **Also on the readout:** daily charts; per-corridor and per-segment breakdowns, marked **exploratory**; a before/after panel, marked **secondary**; and the ground truth behind a toggle.
 
@@ -71,9 +71,9 @@ Unit tests check single runs; `make validate` checks the analysis **across hundr
 | Detection of a +15 bps change vs power predicted with CUPED | 34.5% vs 40.2% | within ±10 pp |
 | Bias of the GP estimate, +15 bps | −0.4 SE | below 3 SE |
 | CI narrowing from CUPED | about 23% | at least 15% |
-| 12-month range covers the true 12-month effect, +15 bps / −15 bps | 99.5% / 98.0% | at least 85% |
+| 12-month range covers the true 12-month effect, +15 bps / −15 bps | 100% / 98.0% | at least 85% |
 
-The first validation run caught a real problem: winsorising GP understated price effects by about 20% (−5.8 SE). The method was changed; the report keeps the comparison. A later run caught another: a single constant-churn 12-month projection covered the truth in only 56% of +15 bps runs, overstating the loss about 3×, because price-sensitive customers leave first. The readout now shows a range between two churn scenarios.
+The first validation run caught a real problem: winsorising GP understated price effects by about 20% (−5.8 SE). The method was changed; the report keeps the comparison. A later run caught another: a single constant-churn 12-month projection covered the truth in only 56% of +15 bps runs, overstating the loss about 3×, because price-sensitive customers leave first. The readout now shows a range between two churn scenarios. Later still, a chance head start in one arm (Low Germany Experiment 3) showed that the projection should use CUPED too: its intervals are now 12–21% narrower at the same coverage.
 
 ## How it was built with AI
 

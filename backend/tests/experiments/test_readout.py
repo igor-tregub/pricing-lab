@@ -154,6 +154,11 @@ def test_annual_impact_is_scaled_to_the_whole_segment(readout):
     assert len(a.assumptions) == 4
 
 
+def test_annual_impact_says_gp_is_adjusted_for_history(readout):
+    r, _ = readout
+    assert any("CUPED" in line for line in r.variants[0].annual_impact.assumptions)
+
+
 def test_true_annual_effect_per_variant(readout):
     r, run = readout
     assert set(r.ground_truth.true_annual_effect_per_customer) == {"A"}

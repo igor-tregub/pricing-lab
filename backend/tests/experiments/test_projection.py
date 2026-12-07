@@ -78,3 +78,50 @@ def test_fading_extra_retention_gains_less():
 def test_equal_churn_gives_equal_scenarios():
     p = project_annual(two_arms(10, 10), "A", days=28, n_boot=200, seed=5)
     assert p.per_customer_fading.diff == pytest.approx(p.per_customer.diff)
+
+
+def head_start_arms(head: float) -> pd.DataFrame:
+    """Same behaviour in both arms, except that A's customers each earn `head` more GP, before and during the test."""
+    base = np.linspace(1, 9, 300)
+    c = pd.DataFrame({"arm": "control", "gp": base, "gp_pre": base, "active_days": 28, "churned": 0})
+    a = pd.DataFrame({"arm": "A", "gp": base + head, "gp_pre": base + head, "active_days": 28, "churned": 0})
+    return pd.concat([c, a], ignore_index=True)
+
+
+def test_cuped_removes_a_head_start_from_before_the_test():
+    m = head_start_arms(head=0.5)
+    raw = project_annual(m.drop(columns="gp_pre"), "A", days=28, n_boot=200, seed=0)
+    adjusted = project_annual(m, "A", days=28, n_boot=200, seed=0)
+    assert raw.per_customer.diff == pytest.approx(0.5 / 28 * 365)
+    assert adjusted.per_customer.diff == pytest.approx(0, abs=1e-9)
+    assert adjusted.per_customer_fading.diff == pytest.approx(0, abs=1e-9)
+
+
+def test_no_pre_test_gp_leaves_the_projection_unchanged():
+    m = two_arms(churn_c=3, churn_v=12)
+    with_zeros = project_annual(m.assign(gp_pre=0.0), "A", days=28, n_boot=300, seed=2)
+    without = project_annual(m, "A", days=28, n_boot=300, seed=2)
+    assert with_zeros == without
+
+
+def test_cuped_narrows_the_projection_when_history_predicts_the_test():
+    rng = np.random.default_rng(3)
+    pre = rng.gamma(2.0, 2.0, 1200)
+    m = pd.DataFrame(
+        {
+            "arm": ["control", "A"] * 600,
+            "gp_pre": pre,
+            "gp": pre + rng.normal(0, 1.0, 1200),
+            "active_days": 28,
+            "churned": 0,
+        }
+    )
+    raw = project_annual(m.drop(columns="gp_pre"), "A", days=28, n_boot=400, seed=4)
+    adjusted = project_annual(m, "A", days=28, n_boot=400, seed=4)
+    width = lambda e: e.ci_high - e.ci_low  # noqa: E731
+    assert width(adjusted.per_customer) < 0.6 * width(raw.per_customer)
+    assert width(adjusted.per_customer_fading) < 0.6 * width(raw.per_customer_fading)
+
+
+def test_assumptions_name_the_adjustment():
+    assert any("CUPED" in a for a in ASSUMPTIONS)
