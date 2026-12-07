@@ -855,3 +855,8 @@ The readout is regrouped into six chapters, every section gets a plain descripti
 - If wrong: none.
 - Decided by: owner.
 
+**D130. The side panel is split into two always-open groups with small labels: Experiment (Segments, Clustering, Experiments, Experiment guide, Market model) first, then Data (Customers, Transfers, Pricing); the app opens on Experiments instead of Customers. All README screenshots were retaken with it.**
+- Why: the owner asked to separate the experiment workflow from the data behind it; Segments sits with the experiment work it feeds, and Transfers with the data. Eight items need no folding.
+- If wrong: none; the groups are one list in `App.tsx`.
+- Decided by: owner (groups, order, start page), Claude (labels, no folding).
+
