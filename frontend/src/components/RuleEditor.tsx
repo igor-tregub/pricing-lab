@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react'
 import type { AttrSpec, Attributes, Rule, RuleOp, RuleValue } from '../api/types'
 import { OP_LABEL, opsFor, optionLabel } from '../lib/rules'
-import { Button, InlineSelect, NumberCell } from './ui'
+import { Button, Checkbox, InlineSelect, NumberCell } from './ui'
 
 export interface RuleEditorProps {
   value: Rule[]
@@ -57,15 +57,12 @@ function ValueInput({ rule, spec, n, set }: { rule: Rule; spec: AttrSpec; n: num
       return (
         <fieldset className="flex flex-wrap gap-x-3 gap-y-1" aria-label={`Rule ${n} values`}>
           {options.map((o) => (
-            <label key={o} className="inline-flex items-center gap-1.5 text-body">
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={chosen.includes(o)}
-                onChange={(e) => set(options.filter((x) => (x === o ? e.target.checked : chosen.includes(x))))}
-              />
-              {optionLabel(rule.attribute, o)}
-            </label>
+            <Checkbox
+              key={o}
+              label={optionLabel(rule.attribute, o)}
+              checked={chosen.includes(o)}
+              onChange={(on) => set(options.filter((x) => (x === o ? on : chosen.includes(x))))}
+            />
           ))}
         </fieldset>
       )

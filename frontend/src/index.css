@@ -13,7 +13,7 @@
   --color-ink-muted: #334155;
   --color-ink-subtle: #64748b; /* hints only, at 14 px or larger */
   --color-line: #e2e8f0;
-  --color-line-strong: #cbd5e1; /* control borders */
+  --color-line-strong: #94a3b8; /* control borders, 2.6:1 on white */
   --color-canvas: #f8fafc;
   --color-surface: #ffffff;
   --color-muted: #f1f5f9; /* disabled fill, neutral badges */

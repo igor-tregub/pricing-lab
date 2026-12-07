@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.experiments.analysis import Estimate, bootstrap_diff, cuped, per_customer_metrics, verdict, winsorize
+from app.experiments.analysis import Estimate, bootstrap_diff, cuped, per_customer_metrics, verdict, verdict_reasons, winsorize
 from app.experiments.models import DecisionRule
 
 
@@ -111,6 +111,66 @@ def test_guardrail_inside_its_limit_allows_scale():
 def test_unselected_inconclusive_guardrail_is_ignored():
     churn = est(0.001, -0.003, 0.008, base=0.05)
     assert verdict(est(0.8, 0.5, 1.1), churn, QUIET, RULE, baseline_gp=10.0, guardrails=["send_rate"]) == "scale"
+
+
+def codes(gp, churn, send, guardrails=("send_rate", "churn")):
+    return [(r.code, r.metric) for r in verdict_reasons(gp, churn, send, RULE, baseline_gp=10.0, guardrails=guardrails)]
+
+
+def test_reason_gp_down():
+    assert codes(est(-0.5, -0.8, -0.2), QUIET, QUIET) == [("gp_down", "gp_per_customer")]
+
+
+def test_reason_churn_breach_with_gp_flat():
+    churn = est(0.01, 0.006, 0.014, base=0.05)
+    assert codes(est(0.05, -0.2, 0.25), churn, QUIET) == [("churn_breach", "churn_rate")]
+
+
+def test_reason_lists_every_cause_of_a_stop():
+    churn = est(0.01, 0.006, 0.014, base=0.05)
+    send = est(-0.8, -1.0, -0.6, base=10.0)
+    assert codes(est(-0.5, -0.8, -0.2), churn, send) == [
+        ("gp_down", "gp_per_customer"),
+        ("churn_breach", "churn_rate"),
+        ("send_breach", "send_rate"),
+    ]
+
+
+def test_reason_scale():
+    assert codes(est(0.8, 0.5, 1.1), QUIET, QUIET) == [("gp_up_by_mde", "gp_per_customer")]
+
+
+def test_reason_guardrail_unproven():
+    churn = est(0.001, -0.003, 0.008, base=0.05)  # CI reaches past the 0.5 pp limit
+    assert codes(est(0.8, 0.5, 1.1), churn, QUIET) == [("guardrail_unproven", "churn_rate")]
+
+
+def test_reason_hold_and_inconclusive():
+    assert codes(est(0.05, -0.2, 0.25), QUIET, QUIET) == [("within_mde", "gp_per_customer")]
+    assert codes(est(0.3, -1.0, 1.6), QUIET, QUIET) == [("inconclusive", "gp_per_customer")]
+
+
+def test_unselected_guardrail_gives_no_reason():
+    churn = est(0.01, 0.006, 0.014, base=0.05)
+    assert codes(est(0.8, 0.5, 1.1), churn, QUIET, guardrails=["send_rate"]) == [("gp_up_by_mde", "gp_per_customer")]
+
+
+VERDICT_OF = {"gp_down": "stop", "churn_breach": "stop", "send_breach": "stop", "gp_up_by_mde": "scale",
+              "guardrail_unproven": "unclear", "within_mde": "hold", "inconclusive": "unclear"}
+
+
+def test_reasons_always_agree_with_the_verdict():
+    rng = np.random.default_rng(11)
+    for _ in range(2000):
+        def rand(scale, base):
+            mid = rng.normal(0, scale)
+            half = abs(rng.normal(0, scale))
+            return est(mid, mid - half, mid + half, base=base)
+        gp, churn, send = rand(0.6, 10.0), rand(0.008, 0.05), rand(0.6, 10.0)
+        guardrails = [g for g in ("send_rate", "churn") if rng.random() < 0.7]
+        v = verdict(gp, churn, send, RULE, baseline_gp=10.0, guardrails=guardrails)
+        reasons = verdict_reasons(gp, churn, send, RULE, baseline_gp=10.0, guardrails=guardrails)
+        assert reasons and {VERDICT_OF[r.code] for r in reasons} == {v}
 
 
 def test_bootstrap_level_widens_the_interval():

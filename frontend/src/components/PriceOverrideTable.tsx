@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { PriceCell, PriceOverride } from '../api/types'
 import { bulkOf, resolvePrice, setBulk, setCorridor } from '../lib/experiments'
 import { bps, corridor, decimal, money, signedBps, signedMoney } from '../lib/format'
-import { NumberCell } from './ui'
+import { NumberCell, Table, TableHead, Td, Th, Tr } from './ui'
 
 export interface PriceOverrideTableProps {
   /** Default prices, one per corridor. */
@@ -64,8 +64,6 @@ function DraftCell({
   )
 }
 
-const TH = 'label px-3 py-2 text-left'
-const TD = 'px-3 py-1.5'
 
 /**
  * Default vs variant price per corridor, with the change in € and bps. The first row changes every corridor
@@ -76,25 +74,22 @@ export function PriceOverrideTable({ base, targetedCorridors, value, onChange, n
   const rows = base.filter((c) => targetedCorridors.includes(c.corridor_id))
 
   return (
-    <div className="overflow-x-auto rounded-control border border-line">
-      <table className="w-full text-body">
-        <thead className="bg-canvas">
-          <tr>
-            <th className={TH}>Corridor</th>
-            <th className={`${TH} text-right`}>Default fee</th>
-            <th className={`${TH} text-right`}>Default FX</th>
-            <th className={TH}>{name} fee</th>
-            <th className={TH}>{name} FX margin</th>
-            <th className={`${TH} text-right`}>Δ fee</th>
-            <th className={`${TH} text-right`}>Δ FX</th>
-          </tr>
-        </thead>
+    <Table>
+        <TableHead>
+            <Th>Corridor</Th>
+            <Th numeric>Default fee</Th>
+            <Th numeric>Default FX</Th>
+            <Th>{name} fee</Th>
+            <Th>{name} FX margin</Th>
+            <Th numeric>Δ fee</Th>
+            <Th numeric>Δ FX</Th>
+          </TableHead>
         <tbody>
-          <tr className="border-t border-line bg-primary-tint/40">
-            <td className={`${TD} font-semibold`} colSpan={3}>
+          <Tr className="bg-primary-tint/40">
+            <Td dense strong colSpan={3}>
               All corridors (bulk change)
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td dense>
               <DraftCell
                 label={`${name} bulk fee change`}
                 suffix="± €"
@@ -102,8 +97,8 @@ export function PriceOverrideTable({ base, targetedCorridors, value, onChange, n
                 placeholder="0"
                 onCommit={(v) => onChange(setBulk(value, v, bulk?.fx_delta_bps ?? null))}
               />
-            </td>
-            <td className={TD}>
+            </Td>
+            <Td dense>
               <DraftCell
                 label={`${name} bulk FX change`}
                 suffix="± bps"
@@ -112,9 +107,9 @@ export function PriceOverrideTable({ base, targetedCorridors, value, onChange, n
                 placeholder="0"
                 onCommit={(v) => onChange(setBulk(value, bulk?.fee_delta_eur ?? null, v))}
               />
-            </td>
-            <td className={TD} colSpan={2} />
-          </tr>
+            </Td>
+            <Td dense colSpan={2} />
+          </Tr>
           {rows.map((c) => {
             const own = value.find((o) => o.corridor_id === c.corridor_id)
             const p = resolvePrice(c, value)
@@ -122,11 +117,11 @@ export function PriceOverrideTable({ base, targetedCorridors, value, onChange, n
             const dFx = p.fx_margin_bps - c.fx_margin_bps
             const label = corridor(c.corridor_id)
             return (
-              <tr key={c.corridor_id} className="border-t border-line">
-                <td className={`${TD} font-medium`}>{label}</td>
-                <td className={`${TD} text-right`}>{money(c.fee_eur)}</td>
-                <td className={`${TD} text-right`}>{bps(c.fx_margin_bps)}</td>
-                <td className={TD}>
+              <Tr key={c.corridor_id} >
+                <Td dense head>{label}</Td>
+                <Td dense numeric>{money(c.fee_eur)}</Td>
+                <Td dense numeric>{bps(c.fx_margin_bps)}</Td>
+                <Td dense>
                   <DraftCell
                     label={`${name} ${label} fee`}
                     suffix="€"
@@ -134,8 +129,8 @@ export function PriceOverrideTable({ base, targetedCorridors, value, onChange, n
                     placeholder={decimal(p.fee_eur)}
                     onCommit={(v) => onChange(setCorridor(value, c.corridor_id, 'fee_eur', v))}
                   />
-                </td>
-                <td className={TD}>
+                </Td>
+                <Td dense>
                   <DraftCell
                     label={`${name} ${label} FX margin`}
                     suffix="bps"
@@ -144,18 +139,17 @@ export function PriceOverrideTable({ base, targetedCorridors, value, onChange, n
                     placeholder={String(p.fx_margin_bps)}
                     onCommit={(v) => onChange(setCorridor(value, c.corridor_id, 'fx_margin_bps', v))}
                   />
-                </td>
-                <td className={`${TD} text-right ${dFee ? 'font-semibold text-ink' : 'text-ink-subtle'}`}>
+                </Td>
+                <Td dense numeric className={dFee ? 'font-semibold text-ink' : 'text-ink-subtle'}>
                   {dFee ? signedMoney(dFee) : '–'}
-                </td>
-                <td className={`${TD} text-right ${dFx ? 'font-semibold text-ink' : 'text-ink-subtle'}`}>
+                </Td>
+                <Td dense numeric className={dFx ? 'font-semibold text-ink' : 'text-ink-subtle'}>
                   {dFx ? signedBps(dFx) : '–'}
-                </td>
-              </tr>
+                </Td>
+              </Tr>
             )
           })}
         </tbody>
-      </table>
-    </div>
+      </Table>
   )
 }

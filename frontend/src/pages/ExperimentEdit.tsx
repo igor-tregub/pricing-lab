@@ -16,7 +16,7 @@ import type {
 } from '../api/types'
 import { CORRIDOR_IDS } from '../api/types'
 import { PriceOverrideTable } from '../components/PriceOverrideTable'
-import { Alert, Button, Card, Field, PageHeader, Select, TextArea } from '../components/ui'
+import { Alert, Button, Card, Checkbox, EmptyState, Field, PageHeader, Select, TextArea } from '../components/ui'
 import { count, pct, wholePct } from '../lib/format'
 import { useDebounced } from '../lib/useDebounced'
 
@@ -214,6 +214,10 @@ export default function ExperimentEdit() {
     }
   }, [existing.data, loaded])
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
+  // Errors show for fields the user has left, or all of them once Run is pressed (decision 35).
+  const [touched, setTouched] = useState<string[]>([])
+  const [showAll, setShowAll] = useState(false)
+  const touch = (...keys: string[]) => setTouched((t) => [...t, ...keys.filter((k) => !t.includes(k))])
 
   // --- Union size of the chosen segments ---
   const ids = form.segmentIds
@@ -267,6 +271,11 @@ export default function ExperimentEdit() {
   const issues = spec ? serverIssues : problems
   const settled = spec !== null && debouncedSpec === spec && !validation.isFetching
   const hasErrors = issues.some((i) => i.severity !== 'warning')
+  const shown = (i: ValidationIssue) =>
+    i.severity === 'warning' || showAll || touched.some((t) => i.field === t || i.field.startsWith(`${t}.`))
+  const visibleIssues = issues.filter(shown)
+  const errorCount = issues.filter((i) => i.severity !== 'warning').length
+  const errorFor = (field: string) => visibleIssues.find((i) => i.field === field && i.severity !== 'warning')?.message
 
   // --- Save and run ---
   const save = async (): Promise<number> => {
@@ -294,6 +303,14 @@ export default function ExperimentEdit() {
     },
   })
   const runIssues = issuesOf(run.error)
+  const onRun = () => {
+    if (spec && settled && !hasErrors) {
+      run.mutate()
+      return
+    }
+    setShowAll(true)
+    document.getElementById('checks')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
 
   const breadcrumb = (
     <Link to="/experiments" className="text-primary hover:underline">
@@ -324,7 +341,12 @@ export default function ExperimentEdit() {
             <Button onClick={() => saveDraft.mutate()} disabled={!spec || saveDraft.isPending}>
               Save draft
             </Button>
-            <Button variant="primary" onClick={() => run.mutate()} disabled={!settled || hasErrors || run.isPending}>
+            {showAll && errorCount > 0 && (
+              <a href="#checks" className="text-control font-semibold text-verdict-stop hover:underline">
+                {errorCount} to fix
+              </a>
+            )}
+            <Button variant="primary" onClick={onRun} disabled={run.isPending || (showAll && hasErrors)}>
               {run.isPending ? 'Running…' : 'Run experiment'}
             </Button>
           </>
@@ -333,32 +355,46 @@ export default function ExperimentEdit() {
 
       {/* 1. Name and segments */}
       <Card title="1. Name and who is in it">
-        <Field label="Name" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. UK FX +15 bps" />
+        <Field
+          label="Name"
+          value={form.name}
+          onChange={(e) => set({ name: e.target.value })}
+          onBlur={() => touch('name')}
+          error={errorFor('name')}
+          placeholder="e.g. UK FX +15 bps"
+        />
         <fieldset className="flex flex-col gap-2">
           <legend className="pb-1.5 text-control font-semibold text-ink-muted">Segments (customers in any of them)</legend>
           {segments.data?.length === 0 && (
-            <Alert tone="info" title="No segments yet.">
-              <Link to="/segments/new" className="text-primary underline">
-                Create one
-              </Link>{' '}
-              first.
-            </Alert>
+            <EmptyState
+              title="No segments yet."
+              action={
+                <Link to="/segments/new" className="text-control font-semibold text-primary hover:underline">
+                  Create a segment
+                </Link>
+              }
+            >
+              An experiment tests prices on the customers in one or more segments.
+            </EmptyState>
           )}
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             {segments.data?.map((s) => (
-              <label key={s.segment_id} className="flex items-center gap-2 text-body">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-primary"
-                  checked={ids.includes(s.segment_id)}
-                  onChange={(e) =>
-                    set({ segmentIds: e.target.checked ? [...ids, s.segment_id] : ids.filter((x) => x !== s.segment_id) })
-                  }
-                />
-                {s.name} <span className="text-ink-muted">({count(s.member_count)})</span>
-              </label>
+              <Checkbox
+                key={s.segment_id}
+                label={
+                  <>
+                    {s.name} <span className="text-ink-muted">({count(s.member_count)})</span>
+                  </>
+                }
+                checked={ids.includes(s.segment_id)}
+                onChange={(on) => {
+                  touch('segment_ids')
+                  set({ segmentIds: on ? [...ids, s.segment_id] : ids.filter((x) => x !== s.segment_id) })
+                }}
+              />
             ))}
           </div>
+          {errorFor('segment_ids') && <span className="text-small text-verdict-stop">{errorFor('segment_ids')}</span>}
           <div className="text-control text-ink-muted">
             {ids.length === 0
               ? 'No segments picked.'
@@ -378,9 +414,19 @@ export default function ExperimentEdit() {
             inputMode="decimal"
             value={form.eligiblePct}
             onChange={(e) => set({ eligiblePct: e.target.value })}
+            onBlur={() => touch('eligible_share')}
+            error={errorFor('eligible_share')}
             hint={union ? `${count(Math.round(union * eligibleShare))} customers in the test` : undefined}
           />
-          <Field label="Control" suffix="%" inputMode="decimal" value={form.controlPct} onChange={(e) => set({ controlPct: e.target.value })} />
+          <Field
+            label="Control"
+            suffix="%"
+            inputMode="decimal"
+            value={form.controlPct}
+            onChange={(e) => set({ controlPct: e.target.value })}
+            onBlur={() => touch('control_share')}
+            error={errorFor('control_share')}
+          />
           {form.variants.map((v, i) => (
             <Field
               key={v.name}
@@ -389,6 +435,8 @@ export default function ExperimentEdit() {
               inputMode="decimal"
               value={v.sharePct}
               onChange={(e) => setVariant(i, { sharePct: e.target.value })}
+              onBlur={() => touch('control_share', `variants.${i}.share`)}
+              error={errorFor(`variants.${i}.share`)}
             />
           ))}
         </div>
@@ -426,7 +474,10 @@ export default function ExperimentEdit() {
               base={prices.data ?? []}
               targetedCorridors={[...CORRIDOR_IDS]}
               value={v.overrides}
-              onChange={(overrides) => setVariant(i, { overrides })}
+              onChange={(overrides) => {
+                touch('variants')
+                setVariant(i, { overrides })
+              }}
             />
           </div>
         ))}
@@ -438,6 +489,8 @@ export default function ExperimentEdit() {
           label="Hypothesis"
           value={form.hypothesis}
           onChange={(e) => set({ hypothesis: e.target.value })}
+          onBlur={() => touch('prereg.hypothesis')}
+          error={errorFor('prereg.hypothesis')}
           placeholder="e.g. A 15 bps higher FX margin in the UK raises GP per customer without hurting send rate."
           hint="Primary metric: gross profit per eligible customer."
         />
@@ -445,19 +498,18 @@ export default function ExperimentEdit() {
           <legend className="pb-1.5 text-control font-semibold text-ink-muted">Guardrails</legend>
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             {GUARDRAILS.map((g) => (
-              <label key={g.key} className="flex items-center gap-2 text-body">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-primary"
-                  checked={form.guardrails.includes(g.key)}
-                  onChange={(e) =>
-                    set({ guardrails: e.target.checked ? [...form.guardrails, g.key] : form.guardrails.filter((x) => x !== g.key) })
-                  }
-                />
-                {g.label}
-              </label>
+              <Checkbox
+                key={g.key}
+                label={g.label}
+                checked={form.guardrails.includes(g.key)}
+                onChange={(on) => {
+                  touch('prereg.guardrails')
+                  set({ guardrails: on ? [...form.guardrails, g.key] : form.guardrails.filter((x) => x !== g.key) })
+                }}
+              />
             ))}
           </div>
+          {errorFor('prereg.guardrails') && <span className="text-small text-verdict-stop">{errorFor('prereg.guardrails')}</span>}
         </fieldset>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
           <Field
@@ -466,6 +518,8 @@ export default function ExperimentEdit() {
             inputMode="decimal"
             value={form.mdePct}
             onChange={(e) => set({ mdePct: e.target.value })}
+            onBlur={() => touch('prereg.decision_rule.mde_rel')}
+            error={errorFor('prereg.decision_rule.mde_rel')}
             hint="Smallest lift in GP per customer worth acting on."
           />
           <Field
@@ -474,6 +528,8 @@ export default function ExperimentEdit() {
             inputMode="decimal"
             value={form.churnPp}
             onChange={(e) => set({ churnPp: e.target.value })}
+            onBlur={() => touch('prereg.decision_rule.max_churn_increase_pp')}
+            error={errorFor('prereg.decision_rule.max_churn_increase_pp')}
             hint="Stop if churn rises more than this."
           />
           <Field
@@ -482,12 +538,14 @@ export default function ExperimentEdit() {
             inputMode="decimal"
             value={form.sendDropPct}
             onChange={(e) => set({ sendDropPct: e.target.value })}
+            onBlur={() => touch('prereg.decision_rule.max_send_rate_drop_rel')}
+            error={errorFor('prereg.decision_rule.max_send_rate_drop_rel')}
             hint="Stop if customers send this much less."
           />
         </div>
         <p className="text-control text-ink-muted">
           Verdict, in order: <strong>Stop</strong> if GP is clearly down or a guardrail is breached; <strong>Scale</strong> if GP is clearly up by
-          at least the MDE; <strong>Hold</strong> if the effect is clearly smaller than the MDE either way; otherwise <strong>Unclear</strong>.
+          at least the MDE and every guardrail is shown to stay within its limit; <strong>Hold</strong> if the effect is clearly smaller than the MDE either way; otherwise <strong>Unclear</strong>.
         </p>
       </Card>
 
@@ -531,6 +589,7 @@ export default function ExperimentEdit() {
 
       {/* 6. Checks */}
       <Card
+        id="checks"
         title="6. Checks"
         actions={
           <Button size="sm" onClick={() => validation.refetch()} disabled={!spec || validation.isFetching}>
@@ -542,8 +601,10 @@ export default function ExperimentEdit() {
           <Alert tone="info" title="Ready to run.">
             Membership is frozen at launch; the run takes a few seconds.
           </Alert>
+        ) : visibleIssues.length > 0 ? (
+          <IssueList issues={visibleIssues} />
         ) : (
-          <IssueList issues={issues} />
+          <p className="text-control text-ink-muted">Problems show here as you fill in the form, and all of them when you press Run.</p>
         )}
         {runIssues && <IssueList issues={runIssues} />}
         {run.isError && !runIssues && <Alert tone="danger" title="The run failed.">Try again; if it keeps failing, check the backend log.</Alert>}

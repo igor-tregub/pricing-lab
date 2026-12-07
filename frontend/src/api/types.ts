@@ -141,6 +141,13 @@ export interface Variant {
   overrides: PriceOverride[]
 }
 
+export type VerdictReasonCode = 'gp_down' | 'churn_breach' | 'send_breach' | 'gp_up_by_mde' | 'guardrail_unproven' | 'within_mde' | 'inconclusive'
+
+export interface VerdictReason {
+  code: VerdictReasonCode
+  metric: 'gp_per_customer' | 'churn_rate' | 'send_rate'
+}
+
 export interface DecisionRule {
   mde_rel: number | null
   max_churn_increase_pp: number
@@ -226,6 +233,8 @@ export interface Readout {
     arm: string
     metrics: Record<MetricKey, Estimate>
     verdict: Verdict
+    /** Decision 35: which test of the rule decided the verdict; absent in readouts stored before Task 30. */
+    reasons?: VerdictReason[]
     /** The straight-line figure from before Task 25. */
     annualised_gp_impact_eur: number
     /** Task 25 (decision 25); absent in readouts stored before it. */

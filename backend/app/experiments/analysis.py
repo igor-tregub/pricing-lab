@@ -111,6 +111,56 @@ def bootstrap_diff(y_t: np.ndarray, y_c: np.ndarray, n_boot: int = 2000, seed: i
     )
 
 
+ReasonCode = Literal["gp_down", "churn_breach", "send_breach", "gp_up_by_mde", "guardrail_unproven", "within_mde", "inconclusive"]
+
+
+class VerdictReason(BaseModel):
+    """Which test of the decision rule decided the verdict, and the metric it was about."""
+
+    code: ReasonCode
+    metric: Literal["gp_per_customer", "churn_rate", "send_rate"]
+
+
+def _decide(
+    gp: Estimate,
+    churn: Estimate,
+    send: Estimate,
+    rule: DecisionRule,
+    baseline_gp: float,
+    guardrails: Collection[str],
+) -> tuple[Verdict, list[VerdictReason]]:
+    """The pre-registered decision rule, in order: stop, scale, hold, unclear; with every reason that decided it."""
+    mde = rule.mde_rel or 0.0
+    churn_breach = (
+        "churn" in guardrails and churn.diff > rule.max_churn_increase_pp / 100 and churn.ci_low > 0
+    )
+    send_breach = (
+        "send_rate" in guardrails and -send.rel > rule.max_send_rate_drop_rel and send.ci_high < 0
+    )
+    stops = [
+        VerdictReason(code=code, metric=metric)
+        for hit, code, metric in (
+            (gp.ci_high < 0, "gp_down", "gp_per_customer"),
+            (churn_breach, "churn_breach", "churn_rate"),
+            (send_breach, "send_breach", "send_rate"),
+        )
+        if hit
+    ]
+    if stops:
+        return "stop", stops
+    churn_safe = "churn" not in guardrails or churn.ci_high <= rule.max_churn_increase_pp / 100
+    send_safe = "send_rate" not in guardrails or send.rel_ci_low >= -rule.max_send_rate_drop_rel
+    if gp.ci_low > 0 and gp.rel >= mde:
+        if churn_safe and send_safe:
+            return "scale", [VerdictReason(code="gp_up_by_mde", metric="gp_per_customer")]
+        unproven = [("churn_rate", churn_safe), ("send_rate", send_safe)]
+        return "unclear", [VerdictReason(code="guardrail_unproven", metric=m) for m, safe in unproven if not safe]
+    band = mde * abs(baseline_gp)
+    if -band <= gp.ci_low and gp.ci_high <= band:
+        return "hold", [VerdictReason(code="within_mde", metric="gp_per_customer")]
+    return "unclear", [VerdictReason(code="inconclusive", metric="gp_per_customer")]
+
+
 def verdict(
     gp: Estimate,
     churn: Estimate,
@@ -125,20 +175,16 @@ def verdict(
     is shown (point past the limit, CI clear of 0). To scale, each guardrail must instead be shown within its
     limit (non-inferiority: the harmful end of its CI inside the limit); otherwise the verdict is unclear.
     """
-    mde = rule.mde_rel or 0.0
-    churn_breach = (
-        "churn" in guardrails and churn.diff > rule.max_churn_increase_pp / 100 and churn.ci_low > 0
-    )
-    send_breach = (
-        "send_rate" in guardrails and -send.rel > rule.max_send_rate_drop_rel and send.ci_high < 0
-    )
-    if gp.ci_high < 0 or churn_breach or send_breach:
-        return "stop"
-    churn_safe = "churn" not in guardrails or churn.ci_high <= rule.max_churn_increase_pp / 100
-    send_safe = "send_rate" not in guardrails or send.rel_ci_low >= -rule.max_send_rate_drop_rel
-    if gp.ci_low > 0 and gp.rel >= mde and churn_safe and send_safe:
-        return "scale"
-    band = mde * abs(baseline_gp)
-    if -band <= gp.ci_low and gp.ci_high <= band:
-        return "hold"
-    return "unclear"
+    return _decide(gp, churn, send, rule, baseline_gp, guardrails)[0]
+
+
+def verdict_reasons(
+    gp: Estimate,
+    churn: Estimate,
+    send: Estimate,
+    rule: DecisionRule,
+    baseline_gp: float,
+    guardrails: Collection[str] = GUARDRAILS,
+) -> list[VerdictReason]:
+    """Why `verdict` decided what it did: from the same tests, so the two can't disagree (decision 35)."""
+    return _decide(gp, churn, send, rule, baseline_gp, guardrails)[1]

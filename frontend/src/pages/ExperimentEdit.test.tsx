@@ -75,13 +75,39 @@ describe('ExperimentEdit', () => {
     expect(screen.getByText(/Without CUPED: 42 days/)).toBeInTheDocument()
   })
 
-  it('keeps Run disabled while validation returns an error', async () => {
+  it('shows no errors on a blank form', async () => {
+    setup([])
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument()
+    expect(screen.queryByText(/to fix/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Give the experiment a name.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run experiment' })).toBeEnabled()
+  })
+
+  it('shows a field\'s error once the user leaves it', async () => {
+    setup([])
+    const user = userEvent.setup()
+    await user.click(await screen.findByLabelText('Name'))
+    await user.tab()
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('Give the experiment a name.')
+    expect(screen.queryByText('Pick at least one segment.')).not.toBeInTheDocument()
+  })
+
+  it('shows every error when Run is pressed, and says how many to fix', async () => {
     setup([{ field: 'prereg.hypothesis', message: 'Write the hypothesis (at least 20 characters).', severity: 'error' }])
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Name'), 'UK FX +15')
     await user.click(await screen.findByRole('checkbox', { name: /UK all/ }))
-    expect(await screen.findByText('Write the hypothesis (at least 20 characters).')).toBeInTheDocument()
+    expect(screen.queryByText('Write the hypothesis (at least 20 characters).')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Run experiment' }))
+    expect((await screen.findAllByText('Write the hypothesis (at least 20 characters).')).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Run experiment' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: '1 to fix' })).toHaveAttribute('href', '#checks')
+    expect(api.post).not.toHaveBeenCalledWith('/api/experiments', expect.anything())
+  })
+
+  it('states Scale with its guardrail condition', async () => {
+    setup([])
+    expect(await screen.findByText(/every guardrail is shown to stay within its limit/)).toBeInTheDocument()
   })
 
   it('enables Run when validation has only warnings', async () => {

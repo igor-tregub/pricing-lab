@@ -8,6 +8,7 @@ import {
   ciLevel,
   compactInterval,
   compactMoney,
+  compactRange,
   count,
   effect,
   interval,
@@ -69,6 +70,18 @@ describe('format', () => {
     expect(compactInterval(-12_300, 450_000)).toBe('[−€12.3k, +€450k]')
     expect(compactInterval(-5, 20)).toBe('[−€5.00, +€20.00]')
   })
+  it('compactRange formats both ends alike', () => {
+    expect(compactRange(-18_200, 2284.41)).toBe('−€18.2k to €2.28k')
+    expect(compactRange(40_000, 120_000)).toBe('€40k to €120k')
+    expect(compactRange(-5, 20)).toBe('−€5.00 to €20.00')
+    expect(compactRange(-12_300, 450)).toBe('−€12.3k to €450')
+  })
+
+  it('compactInterval formats both ends alike', () => {
+    expect(compactInterval(-48_300, 2284.41)).toBe('[−€48.3k, +€2.28k]')
+    expect(compactInterval(-12_300, 450)).toBe('[−€12.3k, +€450]')
+  })
+
   it('compactMoney falls back to money below €10,000', () => {
     expect(compactMoney(9999.5)).toBe('€9,999.50')
   })

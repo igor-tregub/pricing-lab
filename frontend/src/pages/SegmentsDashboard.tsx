@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { api, ApiError } from '../api/client'
 import type { Attributes, CorridorSummary, Overlap, Segment, Summary } from '../api/types'
 import { DataTable, type Column } from '../components/DataTable'
-import { Alert, Badge, Button, Card, PageHeader, Stat } from '../components/ui'
+import { Alert, Badge, Button, Card, Checkbox, IconButton, iconButtonClass, PageHeader, Stat } from '../components/ui'
 import { VennOrUpset } from '../components/VennOrUpset'
 import { compactMoney, corridor, count, money, pct } from '../lib/format'
 import { describeRules } from '../lib/rules'
@@ -53,10 +53,9 @@ export default function SegmentsDashboard() {
       key: 'pick',
       header: 'Compare',
       render: (s) => (
-        <input
-          type="checkbox"
-          className="accent-primary"
-          aria-label={`Compare ${s.name}`}
+        <Checkbox
+          label={`Compare ${s.name}`}
+          hideLabel
           checked={selected.includes(s.segment_id)}
           disabled={!selected.includes(s.segment_id) && selected.length >= 8}
           onChange={() => toggle(s.segment_id)}
@@ -94,12 +93,18 @@ export default function SegmentsDashboard() {
           </span>
         ) : (
           <span className="inline-flex gap-1">
-            <Link to={`/segments/${s.segment_id}`} aria-label={`Edit ${s.name}`} className="inline-flex h-8 items-center rounded-control px-2 text-primary hover:bg-primary-tint">
+            <Link to={`/segments/${s.segment_id}`} aria-label={`Edit ${s.name}`} title={`Edit ${s.name}`} className={iconButtonClass()}>
               <Pencil size={16} aria-hidden />
             </Link>
-            <Button size="sm" variant="ghost" aria-label={`Delete ${s.name}`} onClick={() => { remove.reset(); setConfirming(s.segment_id) }}>
-              <Trash2 size={16} aria-hidden />
-            </Button>
+            <IconButton
+              icon={Trash2}
+              tone="danger"
+              aria-label={`Delete ${s.name}`}
+              onClick={() => {
+                remove.reset()
+                setConfirming(s.segment_id)
+              }}
+            />
           </span>
         ),
     },
