@@ -820,3 +820,43 @@ From a design critique of the running app: the readout opens with the result, fo
 - Why: Task 29 changes the 12-month figures on the readout, so the screenshots wait until both are in.
 - If wrong: none.
 - Decided by: Claude.
+
+## [Task 31: Readout story, section helpers and the experiment guide](superpowers/plans/2026-12-03-pricing-prototype.md#task-31-readout-story-section-helpers-and-the-experiment-guide) · [PR #16](https://github.com/igor-tregub/pricing-lab/pull/16)
+
+The readout is regrouped into six chapters, every section gets a plain description and a "How to read this" helper, and a new Experiment guide explains the steps, the concepts and how to read a result, from one content file (decision 36).
+
+**D124. The help button and panel are built into `Card` and `Disclosure` (`description`, `help` props), from shared `HelpButton`, `HelpPanel` and `Description` parts, instead of a separate `Help` component wrapped around a card.**
+- Why: the button sits in the card's title row and the panel under its description, so the card has to lay them out; props keep every section's markup the same.
+- If wrong: none; the parts can be used on their own.
+- Decided by: Claude.
+
+**D125. In the guide, a section's key ideas are links to the glossary in part 2 rather than the full definitions; the readout's helpers keep the full definitions.**
+- Why: part 2 of the same page already defines every term; repeating them under each of the 11 sections made the page about three times longer. A helper on the readout must stand on its own.
+- If wrong: pass `inGuide={false}` in the guide.
+- Decided by: Claude.
+
+**D126. The guide scrolls to `#read-<section>` itself after it renders.**
+- Why: the browser tries to scroll before the single-page app has drawn the guide, so "More in the experiment guide" landed at the top.
+- If wrong: none.
+- Decided by: Claude.
+
+**D127. Each variant's evidence card carries the same description and helper; the technical notes under the cards and sections (CI level, CUPED, winsorising, "Not pre-registered …") moved into the helpers, and the Price response card's elasticity note into the glossary.**
+- Why: a reader can land on any variant's card from "Details"; the owner asked for the technical notes to move into the helpers. Each metric row still shows its own CI level.
+- If wrong: none.
+- Decided by: owner (notes into helpers), Claude (helper on every variant card).
+
+**D128. The Result card's dividers between variants are drawn by position, not by `first:`.**
+- Why: the card's title row is the first child, so `first:` never matched and a line appeared under the title; the same applies to the new 12-month section.
+- If wrong: none.
+- Decided by: Claude.
+
+**D129. The 12-month section shows the two churn scenarios as separate tiles per variant (label, total, CI, what it assumes) instead of one range with both scenarios in a sentence; the Result card keeps the range.**
+- Why: the owner found the two scenarios hard to read in one sentence. The help now says how to read them together, and that the verdict doesn't use them.
+- If wrong: none.
+- Decided by: owner.
+
+**D130. The side panel is split into two always-open groups with small labels: Experiment (Segments, Clustering, Experiments, Experiment guide, Market model) first, then Data (Customers, Transfers, Pricing); the app opens on Experiments instead of Customers. All README screenshots were retaken with it.**
+- Why: the owner asked to separate the experiment workflow from the data behind it; Segments sits with the experiment work it feeds, and Transfers with the data. Eight items need no folding.
+- If wrong: none; the groups are one list in `App.tsx`.
+- Decided by: owner (groups, order, start page), Claude (labels, no folding).
+

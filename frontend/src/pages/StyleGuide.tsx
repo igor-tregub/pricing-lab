@@ -24,6 +24,7 @@ import {
   Badge,
   Button,
   Card,
+  ChapterLabel,
   Checkbox,
   CheckboxGroup,
   ConfirmDialog,
@@ -339,8 +340,29 @@ export default function StyleGuide() {
           </Table>
         </Card>
 
+        <div className="col-span-2 flex flex-col gap-4">
+          <ChapterLabel number={1} title="ChapterLabel: the story's chapters" />
+          <Card
+            title="Card with description and help"
+            description="One or two plain sentences under the title say what the card presents, for someone new to the topic."
+            help={
+              <>
+                <p className="font-semibold">What this shows</p>
+                <p>The help panel opens under the description and closes again; each card's helper works on its own.</p>
+              </>
+            }
+          >
+            <p className="text-body">Card body.</p>
+          </Card>
+        </div>
+
         <div className="col-span-2">
-          <Disclosure title="Disclosure (folded details)" summary="Split matches the plan ✓ · one line shown when closed">
+          <Disclosure
+            title="Disclosure (folded details)"
+            summary="Split matches the plan ✓ · one line shown when closed"
+            description="The description and the helper stay visible when folded."
+            help={<p>Help for a folded section.</p>}
+          >
             <p className="text-body">The body opens on demand: records and check tables the reader may want, but not first.</p>
           </Disclosure>
         </div>

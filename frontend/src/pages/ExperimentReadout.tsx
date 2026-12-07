@@ -4,16 +4,16 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api/client'
-import type { AnnualImpact, Estimate, Experiment, GpCurve, MetricKey, PriceResponse, Readout, Segment, TrustChecks } from '../api/types'
+import type { Estimate, Experiment, GpCurve, MetricKey, PriceResponse, Readout, Segment, TrustChecks } from '../api/types'
 import { MetricCI, type MetricUnit } from '../components/MetricCI'
+import { AnnualImpactSection } from '../components/AnnualImpactSection'
 import { ReadoutSummary } from '../components/ReadoutSummary'
+import { SectionHelp } from '../components/SectionHelp'
 import { VerdictBadge } from '../components/VerdictBadge'
-import { Alert, Badge, Button, Card, Disclosure, PageHeader, Stat, Table, TableHead, Td, Th, Tr } from '../components/ui'
+import { Alert, Badge, Button, Card, ChapterLabel, Disclosure, PageHeader, Table, TableHead, Td, Th, Tr } from '../components/ui'
+import { CHAPTERS, SECTIONS, type SectionId } from '../content/experimentHelp'
 import {
   ciLevel,
-  compactInterval,
-  compactMoney,
-  compactRange,
   corridor,
   count,
   day,
@@ -31,7 +31,6 @@ import {
   signedPct,
 } from '../lib/format'
 import { ARM_COLORS, COLORS } from '../lib/tokens'
-import { annualRange } from '../lib/verdict'
 
 const METRICS: { key: MetricKey; label: string; unit: MetricUnit; higherIsBetter: boolean }[] = [
   { key: 'gp_per_customer', label: 'GP per customer (primary)', unit: 'eur', higherIsBetter: true },
@@ -164,11 +163,7 @@ function PriceResponseCard({ pr, readout, truth }: { pr: PriceResponse; readout:
   const atEdge = (x: number) => `${signedPct(x)}${x >= gridMax ? ' or more' : x <= gridMin ? ' or less' : ''}`
   const curve = pr.curve
   return (
-    <Card title="Price response" actions={<Exploratory />}>
-      <p className="text-small text-ink-muted">
-        Over the test's {readout.duration_days} days only: the 12-month range above includes customers lost along the way and can point the other way.
-        An arm's price change is the average change in its customers' total price (fee plus FX margin).
-      </p>
+    <Card title="Price response" actions={<Exploratory />} {...about('price_response')}>
       <Table>
           <TableHead>
               <Th>Variant</Th>
@@ -190,7 +185,6 @@ function PriceResponseCard({ pr, readout, truth }: { pr: PriceResponse; readout:
             })}
           </tbody>
         </Table>
-      <p className="text-small text-ink-muted">Elasticity of transfers: the % change in transfers per customer for each 1% change in price.</p>
       {curve ? (
         <>
           <CurveChart curve={curve} trueCurve={truth && trueCurve.length ? trueCurve : null} trueAnnual={truth && trueAnnual.length ? trueAnnual : null} />
@@ -216,22 +210,14 @@ function PriceResponseCard({ pr, readout, truth }: { pr: PriceResponse; readout:
   )
 }
 
-/** The 12-month impact: a range between the two churn scenarios (decision 31), or one figure for older readouts. */
-function AnnualStat({ a }: { a: AnnualImpact }) {
-  const who = `If rolled out to all ${count(a.population)} customers in the segments.`
-  const range = annualRange(a)
-  if (!range) {
-    return <Stat label="12-month GP impact" value={compactMoney(a.total_eur)} note={`${ciLevel(a.per_customer.level)} ${compactInterval(a.total_ci_low, a.total_ci_high)}. ${who}`} />
-  }
-  return <Stat label="12-month GP impact" value={<span className="whitespace-nowrap">{compactRange(...range)}</span>} note={who} />
+/** A section's description and helper, from the content file (decision 36). */
+function about(id: SectionId) {
+  return { description: SECTIONS[id].description, help: <SectionHelp id={id} /> }
 }
 
-/** What each churn scenario gives, with its CI: the detail behind the range in the tile. */
-function scenarios(a: AnnualImpact): string {
-  if (a.total_eur_fading == null || a.total_fading_ci_low == null || a.total_fading_ci_high == null) return ''
-  const lasting = `${compactMoney(a.total_eur)} ${compactInterval(a.total_ci_low, a.total_ci_high)}`
-  const fading = `${compactMoney(a.total_eur_fading)} ${compactInterval(a.total_fading_ci_low, a.total_fading_ci_high)}`
-  return `If the churn changes last all year: ${lasting}. If they fade within 3 months: ${fading} (${ciLevel(a.per_customer.level)}s). `
+/** "1 · The answer", … */
+function Chapter({ n }: { n: number }) {
+  return <ChapterLabel number={n + 1} title={CHAPTERS[n].title} />
 }
 
 /** One line: does the split match, and did the arms look alike before the test. */
@@ -246,7 +232,7 @@ function TrustCard({ trust, nByArm }: { trust: TrustChecks; nByArm: Record<strin
   const arms = Object.keys(trust.srm.expected_by_arm)
   const armName = (a: string) => (a === 'control' ? 'Control' : a)
   return (
-    <Disclosure title="Trust checks" summary={trustLine(trust)} defaultOpen={!trust.srm.ok}>
+    <Disclosure title="Trust checks" summary={trustLine(trust)} defaultOpen={!trust.srm.ok} {...about('trust')}>
       <p className="text-body">
         {trust.srm.ok ? (
           <Badge tone="success">Split matches the plan</Badge>
@@ -371,11 +357,11 @@ export default function ExperimentReadout() {
         </Alert>
       )}
 
+      <Chapter n={0} />
       <ReadoutSummary readout={r} rule={rule} guardrails={spec.prereg.guardrails} />
 
-      {r.trust && <TrustCard trust={r.trust} nByArm={r.n_by_arm} />}
-
-      <Disclosure title="What was planned" summary={planLine}>
+      <Chapter n={1} />
+      <Disclosure title="What was planned" summary={planLine} {...about('planned')}>
         <dl className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-3 text-body">
           <div className="col-span-full">
             <dt className="label">Hypothesis</dt>
@@ -417,59 +403,37 @@ export default function ExperimentReadout() {
           </div>
         </dl>
       </Disclosure>
+      {r.trust && <TrustCard trust={r.trust} nByArm={r.n_by_arm} />}
 
+      <Chapter n={2} />
       {r.variants.map((v) => (
         <Card
           key={v.arm}
           id={`variant-${v.arm}`}
           title={<span className="flex items-center gap-3">Variant {v.arm} vs control <VerdictBadge verdict={v.verdict} untrusted={r.trust ? !r.trust.srm.ok : false} /></span>}
+          {...about('evidence')}
         >
-          <div className="grid gap-6 sm:grid-cols-2">
-            {v.annual_impact ? (
-              <AnnualStat a={v.annual_impact} />
-            ) : (
-              <Stat
-                label="Annualised GP impact"
-                value={compactMoney(v.annualised_gp_impact_eur)}
-                note="If rolled out to every eligible customer in the segments, at this effect."
-              />
-            )}
-            <Stat
-              label="GP per customer"
-              value={effect(v.metrics.gp_per_customer.diff, v.metrics.gp_per_customer.rel)}
-              note={`Control: ${money(r.baseline_gp_per_customer)} over ${r.duration_days} days`}
-            />
-          </div>
-          {v.annual_impact && (
-            <p className="text-small text-ink-muted">
-              {scenarios(v.annual_impact)}The 12-month range is projected from the test, with lost customers staying lost. {v.annual_impact.assumptions.join(' ')}
-            </p>
-          )}
           <div>
             {METRICS.map((m) => (
               <MetricCI key={m.key} label={m.label} estimate={v.metrics[m.key]} unit={m.unit} higherIsBetter={m.higherIsBetter} />
             ))}
           </div>
-          <p className="text-small text-ink-muted">
-            Bootstrap intervals ({ciLevel(v.metrics.gp_per_customer.level)}
-            {r.variants.length > 1 && `, widened for ${r.variants.length} variants so the chance of any false verdict stays at 5%`}). GP uses CUPED with pre-period GP; volume, revenue and transfers are winsorised at the 99.5th percentile.
-          </p>
         </Card>
       ))}
 
-      {r.price_response && <PriceResponseCard pr={r.price_response} readout={r} truth={truth} />}
-
-      <Card title="Daily, per customer in each arm">
+      <Card title="Daily, per customer in each arm" {...about('daily')}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-6">
           <DailyChart readout={r} field="transfers" title="Transfers per customer" />
           <DailyChart readout={r} field="gp" title="GP per customer" money />
         </div>
       </Card>
 
-      <Card title="By corridor" actions={<Exploratory />}>
-        <p className="text-control text-ink-muted">
-          Not pre-registered. With many cuts, some will look significant by chance; use these to form the next hypothesis, not to decide.
-        </p>
+      <Chapter n={3} />
+      <AnnualImpactSection readout={r} />
+      {r.price_response && <PriceResponseCard pr={r.price_response} readout={r} truth={truth} />}
+
+      <Chapter n={4} />
+      <Card title="By corridor" actions={<Exploratory />} {...about('by_corridor')}>
         <Table>
             <TableHead>
                 <Th>Corridor</Th>
@@ -498,7 +462,7 @@ export default function ExperimentReadout() {
       </Card>
 
       {r.by_segment.length > 0 && (
-        <Card title="By segment" actions={<Exploratory />}>
+        <Card title="By segment" actions={<Exploratory />} {...about('by_segment')}>
           <Table>
               <TableHead>
                   <Th>Segment</Th>
@@ -527,10 +491,9 @@ export default function ExperimentReadout() {
         </Card>
       )}
 
-      <Card title="Before and after" actions={<Badge dashed>Secondary: not a controlled comparison</Badge>}>
+      <Card title="Before and after" actions={<Badge dashed>Secondary: not a controlled comparison</Badge>} {...about('before_after')}>
         <p className="text-control text-ink-muted">
-          Each arm's last {r.duration_days} days of history against its {r.duration_days} days in the test. Seasonality and churn move both
-          periods, so read the difference between arms above, not this.
+          Each arm's last {r.duration_days} days of history against its {r.duration_days} days in the test.
         </p>
         <Table>
             <TableHead>
@@ -554,8 +517,10 @@ export default function ExperimentReadout() {
           </Table>
       </Card>
 
+      <Chapter n={5} />
       <Card
         title="Ground truth"
+        {...about('ground_truth')}
         actions={
           <Button size="sm" onClick={() => setTruth((t) => !t)} aria-expanded={truth}>
             {truth ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
@@ -563,12 +528,7 @@ export default function ExperimentReadout() {
           </Button>
         }
       >
-        {!truth ? (
-          <p className="text-control text-ink-muted">
-            The simulator knows what really happened: the same customers at the old price. Reveal it to check the estimate, after reading the
-            result.
-          </p>
-        ) : (
+        {truth && (
           <>
             <p className="text-control text-ink-muted">
               True effect = each variant customer's simulated GP minus their GP at the old price, same luck. A real test never sees this.

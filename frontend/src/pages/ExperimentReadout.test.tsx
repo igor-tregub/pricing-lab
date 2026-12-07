@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -43,6 +43,7 @@ const PRICE: NonNullable<Readout['price_response']> = {
 
 let priceResponse: Readout['price_response'] = undefined
 let reasons: Readout['variants'][number]['reasons'] = undefined
+let withB = false
 let annualCurve: Pick<Readout['ground_truth'], 'true_curve_annual' | 'true_best_x_annual'> = {}
 
 function readout(trust: Readout['trust'], annual: Readout['variants'][number]['annual_impact'] = undefined): Readout {
@@ -51,7 +52,10 @@ function readout(trust: Readout['trust'], annual: Readout['variants'][number]['a
     variants: [{
       arm: 'A', verdict: 'scale', annualised_gp_impact_eur: 50000, annual_impact: annual, reasons,
       metrics: { gp_per_customer: est(0.8), send_rate: est(-0.01), churn_rate: est(0), volume_per_customer: est(1), revenue_per_customer: est(0.8) },
-    }],
+    }, ...(withB ? [{
+      arm: 'B', verdict: 'hold' as const, annualised_gp_impact_eur: 1000, annual_impact: annual,
+      metrics: { gp_per_customer: est(0.1), send_rate: est(0), churn_rate: est(0), volume_per_customer: est(0), revenue_per_customer: est(0.1) },
+    }] : [])],
     daily: [], by_corridor: [], by_segment: [], before_after: [],
     ground_truth: {
       mean_sensitivity_by_arm: {}, true_gp_effect_per_customer: { A: 0.7 },
@@ -170,19 +174,45 @@ describe('ExperimentReadout summary', () => {
 })
 
 describe('ExperimentReadout 12-month impact', () => {
-  it('shows both scenarios as a range, with their CIs, the population and the assumptions', async () => {
+  it('shows each churn scenario on its own, with its CI, the population and the assumptions', async () => {
     setup(TRUST, ANNUAL)
-    expect(await screen.findAllByText('€40k to €120k')).toHaveLength(2) // summary and tile
-    expect(screen.getByText(/last all year: €120k \[\+€50k, \+€190k\]/)).toBeInTheDocument()
-    expect(screen.getByText(/fade within 3 months: €40k \[\+€10k, \+€70k\]/)).toBeInTheDocument()
-    expect(screen.getByText(/all 10,000 customers in the segments/)).toBeInTheDocument()
-    expect(screen.getByText(/No new customers join\./)).toBeInTheDocument()
+    expect(await screen.findAllByText('€40k to €120k')).toHaveLength(1) // the Result card keeps the range
+    const section = screen.getByRole('region', { name: '12-month impact' })
+    const lasting = within(section).getByRole('group', { name: 'Churn change lasts all year' })
+    expect(lasting).toHaveTextContent('€120k')
+    expect(lasting).toHaveTextContent('95% CI [+€50k, +€190k]')
+    const fading = within(section).getByRole('group', { name: 'Churn change fades within 3 months' })
+    expect(fading).toHaveTextContent('€40k')
+    expect(fading).toHaveTextContent('95% CI [+€10k, +€70k]')
+    expect(within(section).getByText(/all 10,000 customers in the segments/)).toBeInTheDocument()
+    expect(within(section).getByText(/No new customers join\./)).toBeInTheDocument()
   })
 
   it('keeps the straight-line figure for a readout stored before the projection', async () => {
     setup(TRUST)
-    expect(await screen.findAllByText('€50k')).toHaveLength(2) // summary and tile
+    expect(await screen.findAllByText('€50k')).toHaveLength(2) // summary and the 12-month section
+    expect(screen.queryByRole('group', { name: 'Churn change lasts all year' })).not.toBeInTheDocument()
     expect(screen.queryByText(/No new customers join/)).not.toBeInTheDocument()
+  })
+
+  it('is one section with a row per variant and the assumptions once', async () => {
+    withB = true
+    setup(TRUST, ANNUAL)
+    const section = await screen.findByRole('region', { name: '12-month impact' })
+    expect(within(section).getByText('Variant A')).toBeInTheDocument()
+    expect(within(section).getByText('Variant B')).toBeInTheDocument()
+    expect(within(section).getAllByRole('group', { name: 'Churn change lasts all year' })).toHaveLength(2)
+    expect(within(section).getAllByRole('group', { name: 'Churn change fades within 3 months' })).toHaveLength(2)
+    expect(within(section).getAllByText(/No new customers join\./)).toHaveLength(1)
+    withB = false
+  })
+
+  it('leaves the evidence card with the metric rows only', async () => {
+    setup(TRUST, ANNUAL)
+    const card = await screen.findByRole('region', { name: /Variant A vs control/ })
+    expect(within(card).queryByText('12-month GP impact')).not.toBeInTheDocument()
+    expect(within(card).queryByText(/Control: €10\.00 over 28 days/)).not.toBeInTheDocument()
+    expect(within(card).getByText('GP per customer (primary)')).toBeInTheDocument()
   })
 
   it('adds the true 12-month effect to the ground truth', async () => {
@@ -202,7 +232,7 @@ describe('ExperimentReadout price response', () => {
     expect(screen.getByText('+13.1%')).toBeInTheDocument()
     expect(screen.getByText('−1.14')).toBeInTheDocument()
     expect(screen.getByText(/GP peaks at a price change of \+21\.7% \[\+14\.7%, \+45\.3%\]/)).toBeInTheDocument()
-    expect(screen.getByText(/test's 28 days only/)).toBeInTheDocument()
+    expect(screen.getByText(/over the test.s days/)).toBeInTheDocument()
   })
 
   it('says when the best price lies beyond the tested range', async () => {
@@ -252,3 +282,48 @@ describe('ExperimentReadout price response', () => {
     expect(screen.queryByText('Price response')).not.toBeInTheDocument()
   })
 })
+
+describe('ExperimentReadout story', () => {
+  it('groups the sections into six chapters, in order', async () => {
+    priceResponse = PRICE
+    setup(TRUST, ANNUAL)
+    await screen.findByRole('region', { name: 'Result' })
+    const labels = ['1 · The answer', '2 · What we tested', '3 · The evidence', '4 · What it means', '5 · Digging deeper (exploratory)', '6 · Check against reality']
+    const nodes = labels.map((l) => screen.getByText(l))
+    for (let i = 1; i < nodes.length; i++) expect(nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const order = [
+      screen.getByRole('region', { name: 'Result' }),
+      screen.getByRole('button', { name: 'What was planned' }),
+      screen.getByRole('button', { name: 'Trust checks' }),
+      screen.getByRole('region', { name: /Variant A vs control/ }),
+      screen.getByRole('region', { name: 'Daily, per customer in each arm' }),
+      screen.getByRole('region', { name: '12-month impact' }),
+      screen.getByRole('region', { name: 'Price response' }),
+      screen.getByRole('region', { name: 'By corridor' }),
+      screen.getByRole('region', { name: 'Before and after' }),
+      screen.getByRole('region', { name: 'Ground truth' }),
+    ]
+    for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    priceResponse = undefined
+  })
+
+  it('describes every section and explains it on demand, with a link to the guide', async () => {
+    setup(TRUST)
+    const result = await screen.findByRole('region', { name: 'Result' })
+    expect(within(result).getByText(/the verdict from the pre-registered rule/)).toBeInTheDocument()
+    const help = within(result).getByRole('button', { name: 'How to read this' })
+    expect(help).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.setup().click(help)
+    expect(within(result).getByText('Key ideas')).toBeInTheDocument()
+    expect(within(result).getByText('Verdict')).toBeInTheDocument()
+    expect(within(result).getByRole('link', { name: 'More in the experiment guide' })).toHaveAttribute('href', '/guide#read-result')
+  })
+
+  it('shows a folded section\'s description and helper without opening it', async () => {
+    setup(TRUST)
+    await screen.findByRole('button', { name: 'Trust checks' })
+    expect(screen.getByText(/Two checks that the test ran as planned/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'How to read this' }).length).toBeGreaterThanOrEqual(8)
+  })
+})
+

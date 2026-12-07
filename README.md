@@ -16,6 +16,8 @@ Pricing a cross-border transfer means trading margin (fee plus FX margin) agains
 4. **Run it** on a behaviour model that knows each customer's hidden price sensitivity.
 5. **Read it honestly:** confidence intervals, a verdict from the pre-registered rule, exploratory cuts labelled as such, and the ground truth to check the estimate against.
 
+New to experiments? The app's **Experiment guide** walks through these steps, explains every concept, and shows how to read each part of a result; every section of a readout has a "How to read this" button with the same explanations.
+
 Background: [how money moves in a remittance business](Docs/Remittance%20Business%20-%20Money%20Flow%20and%20Economics.md), what each step costs and how the business earns; and [how the prototype compares with production practice](Docs/Pricing%20Experiments%20-%20Best%20Practice%20Assessment.md) for pricing experiments.
 
 ## Screens

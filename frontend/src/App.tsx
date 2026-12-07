@@ -4,6 +4,7 @@ import ComingSoon from './pages/ComingSoon'
 import CustomerDetail from './pages/CustomerDetail'
 import Customers from './pages/Customers'
 import ExperimentEdit from './pages/ExperimentEdit'
+import ExperimentGuide from './pages/ExperimentGuide'
 import ExperimentReadout from './pages/ExperimentReadout'
 import Experiments from './pages/Experiments'
 import MarketModel from './pages/MarketModel'
@@ -13,14 +14,26 @@ import SegmentsDashboard from './pages/SegmentsDashboard'
 import StyleGuide from './pages/StyleGuide'
 import Transfers from './pages/Transfers'
 
-const NAV = [
-  { to: '/customers', label: 'Customers' },
-  { to: '/transfers', label: 'Transfers' },
-  { to: '/pricing', label: 'Pricing' },
-  { to: '/segments', label: 'Segments' },
-  { to: '/clustering', label: 'Clustering' },
-  { to: '/experiments', label: 'Experiments' },
-  { to: '/market', label: 'Market model' },
+/** The side panel's two groups (build decision D130): the experiment workflow first, then the data behind it. */
+const NAV: { title: string; items: { to: string; label: string }[] }[] = [
+  {
+    title: 'Experiment',
+    items: [
+      { to: '/segments', label: 'Segments' },
+      { to: '/clustering', label: 'Clustering' },
+      { to: '/experiments', label: 'Experiments' },
+      { to: '/guide', label: 'Experiment guide' },
+      { to: '/market', label: 'Market model' },
+    ],
+  },
+  {
+    title: 'Data',
+    items: [
+      { to: '/customers', label: 'Customers' },
+      { to: '/transfers', label: 'Transfers' },
+      { to: '/pricing', label: 'Pricing' },
+    ],
+  },
 ]
 
 function Shell() {
@@ -28,18 +41,25 @@ function Shell() {
     <div className="flex min-h-screen flex-wrap">
       <nav aria-label="Main" className="flex max-w-full flex-[1_1_200px] flex-col gap-1 border-r border-line bg-surface px-4 py-6">
         <div className="px-3 pb-4 text-[15px] font-bold">Pricing Lab</div>
-        {NAV.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              `block rounded-control px-3 py-2.5 text-body ${
-                isActive ? 'bg-primary-tint font-semibold text-primary-hover' : 'font-medium text-ink-muted hover:bg-canvas hover:text-ink'
-              }`
-            }
-          >
-            {item.label}
-          </NavLink>
+        {NAV.map((group) => (
+          <div key={group.title} role="group" aria-label={group.title} className="flex flex-col gap-1 pb-4">
+            <div className="label px-3 pb-1" aria-hidden="true">
+              {group.title}
+            </div>
+            {group.items.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  `block rounded-control px-3 py-2.5 text-body ${
+                    isActive ? 'bg-primary-tint font-semibold text-primary-hover' : 'font-medium text-ink-muted hover:bg-canvas hover:text-ink'
+                  }`
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </div>
         ))}
         <NavLink to="/ui" className="mt-auto px-3 pt-6 text-small text-ink-subtle hover:text-ink">
           Style guide
@@ -56,7 +76,7 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={<Navigate to="/customers" replace />} />
+        <Route index element={<Navigate to="/experiments" replace />} />
         <Route path="customers" element={<Customers />} />
         <Route path="customers/:id" element={<CustomerDetail />} />
         <Route path="transfers" element={<Transfers />} />
@@ -69,6 +89,7 @@ export default function App() {
         <Route path="experiments/new" element={<ExperimentEdit />} />
         <Route path="experiments/:id/edit" element={<ExperimentEdit key="edit" />} />
         <Route path="experiments/:id" element={<ExperimentReadout />} />
+        <Route path="guide" element={<ExperimentGuide />} />
         <Route path="market" element={<MarketModel />} />
         <Route path="ui" element={<StyleGuide />} />
         <Route path="*" element={<ComingSoon title="Page not found" />} />
