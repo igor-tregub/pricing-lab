@@ -561,7 +561,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 32: UX review fixes: menu, actions, price table and readable rules (2026-12-07)
 
-- **Branch / PR:** `task-32-ux-review-fixes`, PR_LINK
+- **Branch / PR:** `task-32-ux-review-fixes`, https://github.com/igor-tregub/pricing-lab/pull/18
 - **Built:**
   - Menu grouped by job (Test, Configure, Data; guides in the footer); Regenerate data on its own page.
   - Market model: "Save as new version" disabled until something changes (it compared JSON whose key order differed from the server's).

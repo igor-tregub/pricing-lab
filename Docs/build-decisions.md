@@ -860,7 +860,7 @@ The readout is regrouped into six chapters, every section gets a plain descripti
 - If wrong: none; the groups are one list in `App.tsx`.
 - Decided by: owner (groups, order, start page), Claude (labels, no folding).
 
-## [Task 32: UX review fixes: menu, actions, price table and readable rules](superpowers/plans/2026-12-03-pricing-prototype.md#task-32-ux-review-fixes-menu-actions-price-table-and-readable-rules) · PR_LINK
+## [Task 32: UX review fixes: menu, actions, price table and readable rules](superpowers/plans/2026-12-03-pricing-prototype.md#task-32-ux-review-fixes-menu-actions-price-table-and-readable-rules) · [PR #18](https://github.com/igor-tregub/pricing-lab/pull/18)
 
 The critical and moderate findings of a design critique of menus, buttons and descriptions, fixed.
 
