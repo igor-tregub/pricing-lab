@@ -761,7 +761,7 @@ The ground truth adds a true GP curve over 365 days with its own true best price
 - If wrong: one simulation pass that records totals at both the test's end and day 365 would roughly halve the cost of the two curves.
 - Decided by: Claude.
 
-## [Task 29: CUPED in the 12-month projection](superpowers/plans/2026-12-03-pricing-prototype.md#task-29-cuped-in-the-12-month-projection) · PR to follow
+## [Task 29: CUPED in the 12-month projection](superpowers/plans/2026-12-03-pricing-prototype.md#task-29-cuped-in-the-12-month-projection) · [PR #14](https://github.com/igor-tregub/pricing-lab/pull/14)
 
 The 12-month projection adjusts each customer's test GP with CUPED on their pre-test GP before computing GP per active customer-day (decision 34).
 

@@ -520,7 +520,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 29: CUPED in the 12-month projection (2026-12-07)
 
-- **Branch / PR:** `task-29-cuped-projection`, PR to follow
+- **Branch / PR:** `task-29-cuped-projection`, https://github.com/igor-tregub/pricing-lab/pull/14
 - **Built:** `app/experiments/projection.py`: `project_annual` adjusts each customer's test GP with CUPED on their pre-test GP (θ pooled over both arms) before computing GP per active customer-day; churn is unchanged. The assumptions shown on the readout name the adjustment.
 - **Tests:** backend 277 passed (5 new); frontend 67 passed; build clean.
 - **Validation** (`make validate`, all within bands), against a clean run of `main`: the 12-month range covers the truth in 96.5% / 100% / 98% of A/A, +15 bps and −15 bps runs (was 96.5% / 99.5% / 98%); its CIs are 12–21% narrower and its error spread 9–25% smaller; mean error unchanged.
