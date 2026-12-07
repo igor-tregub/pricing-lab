@@ -1326,16 +1326,16 @@ The readout is hard to follow for someone new to experiments. Its sections are r
   - **README:** one line in "The problem" pointing newcomers to the Experiment guide; the Screens table is unchanged.
 
 - [x] **Step 1:** From an up-to-date `main`, create the branch `task-31-readout-story`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 2: Write failing tests:**
   - every `SectionId` has a title, a description of at most two sentences and help with at least one idea and one reading point; every idea is a `TermId` in the glossary; every section appears in exactly one chapter;
   - `Card` with `help` shows a "How to read this" button that opens and closes its panel; a folded `Disclosure` still shows its description and help button; two helpers open independently;
   - the readout shows the six chapter labels in order, and the sections in the agreed order (Result before What was planned before the first evidence card before the 12-month impact before By corridor before Ground truth);
   - the 12-month impact is one section with a row per variant, both scenarios and the assumptions once; the evidence card has no GP or 12-month tile; a readout stored before the projection shows the straight-line figure;
   - a section's helper names its glossary terms and links to `/guide#read-<id>`;
   - the guide lists every glossary term with its anchor, the steps with links to Segments, Clustering and a new experiment, and every section's reading text; it links to the latest completed experiment, and says there is none yet when there isn't; the menu shows "Experiment guide" after "Experiments".
-- [ ] **Step 3:** Run the tests. Expected: FAIL.
-- [ ] **Step 4:** Implement: the UI kit changes in the style guide first, then the content file, the readout, then the guide.
-- [ ] **Step 5:** Run `make test` and `npm run build`; check the readout and the guide in the browser at 1440 and 800 px, including a readout with a failed split check and one with several variants. Run the hero e2e test; retake the readout screenshot. List every description, help text and glossary definition in the PR body for the owner's review of the wording. Commit with `feat(experiments): readout story, section helpers and the experiment guide`.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement: the UI kit changes in the style guide first, then the content file, the readout, then the guide.
+- [x] **Step 5:** Run `make test` and `npm run build`; check the readout and the guide in the browser at 1440 and 800 px, including a readout with a failed split check and one with several variants. Run the hero e2e test; retake the readout screenshot. List every description, help text and glossary definition in the PR body for the owner's review of the wording. Commit with `feat(experiments): readout story, section helpers and the experiment guide`.
 
 ---
 
