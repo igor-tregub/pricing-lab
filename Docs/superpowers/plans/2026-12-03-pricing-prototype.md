@@ -1295,6 +1295,50 @@ A design critique of the running app found that the readout's verdict sits more 
 
 ---
 
+## A readout that tells a story, and an experiment guide (Task 31)
+
+Requested by the owner after the plan was complete (decision log 36).
+
+### Task 31: Readout story, section helpers and the experiment guide
+
+The readout is hard to follow for someone new to experiments. Its sections are regrouped into six chapters that tell a story; every section gets a plain-language description and a "How to read this" helper; and a new "Experiment guide" page explains the steps, the main concepts and how to read results, from the same glossary (decision 36).
+
+**Files:**
+- Create: `frontend/src/content/experimentHelp.ts` (glossary, section texts, chapters, guide steps), `frontend/src/components/ui/ChapterLabel.tsx`, `frontend/src/components/SectionHelp.tsx`, `frontend/src/components/AnnualImpactSection.tsx`, `frontend/src/pages/ExperimentGuide.tsx`
+- Modify: `frontend/src/components/ui/Card.tsx` and `Disclosure.tsx` (`description`, `help`), `frontend/src/components/ui/index.ts`, `frontend/src/pages/StyleGuide.tsx`, `frontend/src/components/ReadoutSummary.tsx`, `frontend/src/pages/ExperimentReadout.tsx`, `frontend/src/App.tsx` (menu item and route), `frontend/e2e/hero.spec.ts` and `screenshots.spec.ts` if selectors change, `README.md`
+- Test: `frontend/src/components/ui/ui.test.tsx`, `frontend/src/content/experimentHelp.test.ts`, `frontend/src/pages/ExperimentReadout.test.tsx`, `frontend/src/pages/ExperimentGuide.test.tsx`
+- Retake: `Docs/screenshots/experiment-readout.jpg` (`SCREENS=experiment-readout`)
+
+**Interfaces:**
+- Produces:
+  - `experimentHelp.ts`, the one source of every text:
+    - `GLOSSARY: Record<TermId, { term: string; definition: string }>`: plain-language definitions of at least control, variant, arm, gross profit per customer, confidence interval, "clearly" up or down, minimum detectable effect, guardrail, verdict, pre-registration, split check, balance check, CUPED, bootstrap, the wider interval with several variants, churn, elasticity, exploratory, the 12-month projection and its two churn scenarios, seasonality, and ground truth.
+    - `SECTIONS: Record<SectionId, { title: string; description: string; help: { shows: string; ideas: TermId[]; read: string[] } }>` for `result`, `planned`, `trust`, `evidence`, `daily`, `annual`, `price_response`, `by_corridor`, `by_segment`, `before_after`, `ground_truth`. `description` is one or two plain sentences; the technical notes now under some sections (e.g. "Bootstrap intervals (97.5% CI …)") move into `help`.
+    - `CHAPTERS: { title: string; sections: SectionId[] }[]`: 1 The answer (result); 2 What we tested (planned, trust); 3 The evidence (evidence, daily); 4 What it means (annual, price_response); 5 Digging deeper (exploratory) (by_corridor, by_segment, before_after); 6 Check against reality (ground_truth).
+    - `GUIDE_STEPS`: pick who to test (Segments, Clustering), set up and pre-register, run, read the result; each with a link to its screen.
+  - `Card` and `Disclosure` take optional `description` (shown under the title, always visible, also when a `Disclosure` is folded) and `help`. With `help`, a "How to read this" button (`aria-expanded`) sits in the title row and opens the help panel under the description; it starts closed, each section's on its own, and nothing is remembered.
+  - `ChapterLabel` (UI kit): a small numbered label above a group of cards, e.g. "1 · The answer".
+  - `SectionHelp({ id })`: renders a section's help in three parts (What this shows, Key ideas from the glossary, How to read it) and ends with "More in the experiment guide", linking to `/guide#read-<id>`.
+  - `AnnualImpactSection`: the 12-month impact moved out of the variant cards into one section: per variant, the range in the large number style and both scenarios with their CIs; the assumptions listed once below. Readouts stored before decision 31 show their single figure; before Task 25, the straight-line figure.
+- UI:
+  - **Readout:** the sections in the chapter order above, each under its chapter label, with its description and helper. A failed split check keeps its open danger alert above the chapters. Each variant's evidence card holds only the five metric rows (GP first, marked primary); its GP tile and 12-month tile go (the headline GP stays in Result, the 12-month impact in its own section). Daily charts follow the evidence cards. The ground-truth toggle is unchanged.
+  - **Experiment guide** (`/guide`, menu item "Experiment guide" right after "Experiments"): 1 The steps, linked to each screen; 2 Main concepts, the whole glossary, each term with an anchor (`#term-<id>`); 3 How to read results, the six chapters in order with each section's description and help text (`#read-<id>`), and a link to the latest completed experiment's readout when there is one. Small live examples use the real components with example data: the four verdict badges, three interval rows (clearly up, includes 0, clearly down) and a 12-month range.
+  - **README:** one line in "The problem" pointing newcomers to the Experiment guide; the Screens table is unchanged.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-31-readout-story`.
+- [ ] **Step 2: Write failing tests:**
+  - every `SectionId` has a title, a description of at most two sentences and help with at least one idea and one reading point; every idea is a `TermId` in the glossary; every section appears in exactly one chapter;
+  - `Card` with `help` shows a "How to read this" button that opens and closes its panel; a folded `Disclosure` still shows its description and help button; two helpers open independently;
+  - the readout shows the six chapter labels in order, and the sections in the agreed order (Result before What was planned before the first evidence card before the 12-month impact before By corridor before Ground truth);
+  - the 12-month impact is one section with a row per variant, both scenarios and the assumptions once; the evidence card has no GP or 12-month tile; a readout stored before the projection shows the straight-line figure;
+  - a section's helper names its glossary terms and links to `/guide#read-<id>`;
+  - the guide lists every glossary term with its anchor, the steps with links to Segments, Clustering and a new experiment, and every section's reading text; it links to the latest completed experiment, and says there is none yet when there isn't; the menu shows "Experiment guide" after "Experiments".
+- [ ] **Step 3:** Run the tests. Expected: FAIL.
+- [ ] **Step 4:** Implement: the UI kit changes in the style guide first, then the content file, the readout, then the guide.
+- [ ] **Step 5:** Run `make test` and `npm run build`; check the readout and the guide in the browser at 1440 and 800 px, including a readout with a failed split check and one with several variants. Run the hero e2e test; retake the readout screenshot. List every description, help text and glossary definition in the PR body for the owner's review of the wording. Commit with `feat(experiments): readout story, section helpers and the experiment guide`.
+
+---
+
 ## Self-review notes
 
 - **Environment and workflow:** Task 0 Part A sets up tools, GitHub, `gh` and a private repo before Task 1; Part B covers Docker, Render, going public and branch protection around Task 22. Every task from Task 1 on is one branch and one PR, with CI (added in Task 1) green before the user squash-merges.
@@ -1325,6 +1369,7 @@ A design critique of the running app found that the readout's verdict sits more 
   - 31 → T25
   - 32 → T27
   - 35 → T30
+  - 36 → T31
 - **Not built:** Customer, transfer and pricing screens have no create or delete actions (decision 20).
 - **Engine validation:** Task 16b scores the analysis against the simulator's ground truth over hundreds of seeded runs (A/A false positives, CI coverage, power, bias, CUPED gain). It runs with `make validate`, not in CI, and its report goes in `Docs/` and the README.
 - **Design system:** Task 1b fixes tokens, number formats and base components before any screen exists; Tasks 8, 11, 18 and 20 build on it, and `CLAUDE.md` forbids raw colours and ad-hoc formatting in pages.
