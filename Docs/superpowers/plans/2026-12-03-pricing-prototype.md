@@ -1281,17 +1281,17 @@ A design critique of the running app found that the readout's verdict sits more 
   - **12-month GP impact tile:** both ends in one format; the explanation moves out of the tile to the full-width text below it.
   - Every checkbox (Segments Compare, RuleEditor, ExperimentEdit, CheckboxGroup) uses `Checkbox`; the Segments edit and delete icons use `IconButton`; the readout, Market model and price tables use the table styles; "No segments yet" and similar use `EmptyState`.
 
-- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-30-ux-fixes`.
-- [ ] **Step 2: Write failing tests:**
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-30-ux-fixes`.
+- [x] **Step 2: Write failing tests:**
   - `verdict_reasons` returns `gp_down` for a clearly negative GP, `churn_breach` for a churn breach with GP flat, `guardrail_unproven` when GP passes but a guardrail's CI is too wide, and `within_mde` for a Hold; the reasons always agree with `verdict()` on the same inputs;
   - a stored readout without `reasons` still loads;
   - `Checkbox` toggles when its label is clicked; `IconButton` without `aria-label` fails type-checking (a `@ts-expect-error` test); `EmptyState` renders its action;
   - money format: a range from −18,200 to 2,284.41 formats both ends the same way;
   - the readout shows the summary card before the pre-registration record, with each variant's specific reason, and the record is closed until opened; a failed split check is still shown open;
   - a blank new-experiment form shows no errors; leaving the name empty and moving on shows that field's error; pressing Run shows all errors; the Run button names how many to fix.
-- [ ] **Step 3:** Run the tests. Expected: FAIL.
-- [ ] **Step 4:** Implement the UI components in the style guide first, then the backend reasons, then the pages.
-- [ ] **Step 5:** Check contrast with the new `line-strong` and that no checkbox or icon button is below 24 px (the measuring script from the critique). Run `make test` and `npm run build`; check every changed page in the browser at 1440 and 800 px. Retake the two screenshots. Commit with `feat(ui): readout summary, form fixes and missing UI components`.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement the UI components in the style guide first, then the backend reasons, then the pages.
+- [x] **Step 5:** Check contrast with the new `line-strong` and that no checkbox or icon button is below 24 px (the measuring script from the critique). Run `make test` and `npm run build`; check every changed page in the browser at 1440 and 800 px. Retake the two screenshots. Commit with `feat(ui): readout summary, form fixes and missing UI components`.
 
 ---
 

@@ -530,3 +530,16 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Open issues:** the truth can still fall outside the range when churn differs between arms by chance, as in Experiment 3: CUPED can't adjust churn. Money in the 12-month range mixes formats ("−€28.4k to −€8,115.41"); decision 35 (Task 30, in progress) covers it. Task 30's branch also adds a plan section and build decisions after Task 28, so whichever PR merges second needs a small conflict fix and D-number check.
 - **Next:** Task 30 (in progress in its own worktree).
 
+## Task 30: Readout summary, form fixes and missing UI components (2026-12-07)
+
+- **Branch / PR:** `task-30-ux-fixes`, PR to follow
+- **Built:**
+  - `analysis.py`: `verdict_reasons()` beside `verdict()`, from one shared function, so the reasons always match the verdict; `VariantResult.reasons` (empty in older readouts).
+  - Readout: a "Result" card first, per variant the verdict, the specific reason, GP change and 12-month range; trust checks and "What was planned" fold beneath it (open when the split check fails); the 12-month tile shows one range format and its explanation moved below.
+  - New experiment: no errors on a blank form; errors show when a field is left, or all of them on Run with "N to fix"; the Scale wording includes the guardrail condition.
+  - UI kit and style guide: `Checkbox`, `IconButton`, `EmptyState`, `Disclosure`, `Table`/`TableHead`/`Th`/`Tr`/`Td`; `line-strong` is `#94A3B8`; `compactRange`. Every checkbox, the Segments icons and the readout, Market model and price tables use them.
+- **Tests:** backend 282 passed (10 new); frontend 84 passed (19 new or rewritten); build clean.
+- **Browser check** (a fresh database on port 8001, ±15 bps on UK senders): the summary reads "Churn rose by +2.7 pp, past the +0.5 pp limit. Transfers per customer fell by 14.6%, past the 5.0% limit." for A and "GP per customer is clearly down …" for B; pressing Run on a blank form shows "2 to fix" and the Name error; no checkbox or button on Segments is under 24 px.
+- **Deviations:** a `Disclosure` component was added (D116); the readout and setup screenshots were retaken after rebasing on Task 29 (D123). See D116–D123.
+- **Open issues:** none.
+- **Next:** none in the plan.

@@ -31,7 +31,7 @@ FastAPI (backend/app/main.py)
 1. **Spec and validation** (`models.py`, `validation.py`): arms, variant price overrides, pre-registration; errors block launch, warnings don't.
 2. **Power** (`power.py`): per-customer GP variance from history gives the shortest whole-week duration that detects the MDE.
 3. **Runner** (`runner.py`): snapshot the segment union, stratified assignment, then simulate D days twice with the same seed: at each arm's price, and at the old price (the counterfactual).
-4. **Readout** (`analysis.py`, `readout.py`): per-customer metrics, CUPED, winsorising for secondary metrics, bootstrap CIs, the verdict rule, breakdowns and the ground truth. Stored as JSON with the market-params version; never recomputed.
+4. **Readout** (`analysis.py`, `readout.py`): per-customer metrics, CUPED, winsorising for secondary metrics, bootstrap CIs, the verdict rule with the reasons that decided it, breakdowns and the ground truth. Stored as JSON with the market-params version; never recomputed.
 5. **Validation** (`calibration.py`, `make validate`): hundreds of seeded runs per scenario, scored against the ground truth.
 
 ## Frontend
