@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
-import { Alert, Button, Checkbox, CheckboxGroup, Disclosure, EmptyState, Field, IconButton, Tabs } from './index'
+import { Alert, Button, Card, ChapterLabel, Checkbox, CheckboxGroup, Disclosure, EmptyState, Field, IconButton, Tabs } from './index'
 
 describe('ui components', () => {
   it('Field is found by its label', () => {
@@ -144,5 +144,51 @@ describe('ui components', () => {
   it('Disclosure can start open', () => {
     render(<Disclosure title="Trust checks" defaultOpen>Tables</Disclosure>)
     expect(screen.getByText('Tables')).toBeInTheDocument()
+  })
+
+  it('Card shows its description and opens its help on demand', async () => {
+    render(
+      <Card title="Result" description="The answer, per variant." help={<p>Help body</p>}>
+        Body
+      </Card>,
+    )
+    expect(screen.getByText('The answer, per variant.')).toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'How to read this' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Help body')).not.toBeInTheDocument()
+    await userEvent.click(toggle)
+    expect(screen.getByText('Help body')).toBeInTheDocument()
+    await userEvent.click(toggle)
+    expect(screen.queryByText('Help body')).not.toBeInTheDocument()
+  })
+
+  it('Card without help has no help button', () => {
+    render(<Card title="Plain">Body</Card>)
+    expect(screen.queryByRole('button', { name: 'How to read this' })).not.toBeInTheDocument()
+  })
+
+  it('a folded Disclosure still shows its description and help, and helpers open independently', async () => {
+    render(
+      <>
+        <Disclosure title="Trust checks" description="Two checks." help={<p>Trust help</p>}>
+          Tables
+        </Disclosure>
+        <Card title="Result" help={<p>Result help</p>} />
+      </>,
+    )
+    expect(screen.getByText('Two checks.')).toBeInTheDocument()
+    expect(screen.queryByText('Tables')).not.toBeInTheDocument()
+    const [trustHelp, resultHelp] = screen.getAllByRole('button', { name: 'How to read this' })
+    await userEvent.click(trustHelp)
+    expect(screen.getByText('Trust help')).toBeInTheDocument()
+    expect(screen.queryByText('Tables')).not.toBeInTheDocument()
+    await userEvent.click(resultHelp)
+    expect(screen.getByText('Trust help')).toBeInTheDocument()
+    expect(screen.getByText('Result help')).toBeInTheDocument()
+  })
+
+  it('ChapterLabel shows its number and title', () => {
+    render(<ChapterLabel number={2} title="What we tested" />)
+    expect(screen.getByText('2 · What we tested')).toBeInTheDocument()
   })
 })

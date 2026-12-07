@@ -1,6 +1,8 @@
 import type { DecisionRule, Guardrail, Readout } from '../api/types'
 import { compactMoney, compactRange, count, effect } from '../lib/format'
 import { annualRange, reasonText } from '../lib/verdict'
+import { SECTIONS } from '../content/experimentHelp'
+import { SectionHelp } from './SectionHelp'
 import { VerdictBadge } from './VerdictBadge'
 import { Alert, Card } from './ui'
 
@@ -22,9 +24,9 @@ export interface ReadoutSummaryProps {
 export function ReadoutSummary({ readout: r, rule, guardrails }: ReadoutSummaryProps) {
   const untrusted = r.trust ? !r.trust.srm.ok : false
   return (
-    <Card title="Result">
-      {r.variants.map((v) => (
-        <div key={v.arm} className="flex flex-col gap-3 border-t border-line pt-4 first:border-0 first:pt-0">
+    <Card title={SECTIONS.result.title} description={SECTIONS.result.description} help={<SectionHelp id="result" />}>
+      {r.variants.map((v, i) => (
+        <div key={v.arm} className={`flex flex-col gap-3 ${i > 0 ? 'border-t border-line pt-4' : ''}`}>
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="text-body font-semibold">Variant {v.arm} vs control</h3>
             <VerdictBadge verdict={v.verdict} untrusted={untrusted} />

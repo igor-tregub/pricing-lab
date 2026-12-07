@@ -4,6 +4,7 @@ import ComingSoon from './pages/ComingSoon'
 import CustomerDetail from './pages/CustomerDetail'
 import Customers from './pages/Customers'
 import ExperimentEdit from './pages/ExperimentEdit'
+import ExperimentGuide from './pages/ExperimentGuide'
 import ExperimentReadout from './pages/ExperimentReadout'
 import Experiments from './pages/Experiments'
 import MarketModel from './pages/MarketModel'
@@ -20,6 +21,7 @@ const NAV = [
   { to: '/segments', label: 'Segments' },
   { to: '/clustering', label: 'Clustering' },
   { to: '/experiments', label: 'Experiments' },
+  { to: '/guide', label: 'Experiment guide' },
   { to: '/market', label: 'Market model' },
 ]
 
@@ -69,6 +71,7 @@ export default function App() {
         <Route path="experiments/new" element={<ExperimentEdit />} />
         <Route path="experiments/:id/edit" element={<ExperimentEdit key="edit" />} />
         <Route path="experiments/:id" element={<ExperimentReadout />} />
+        <Route path="guide" element={<ExperimentGuide />} />
         <Route path="market" element={<MarketModel />} />
         <Route path="ui" element={<StyleGuide />} />
         <Route path="*" element={<ComingSoon title="Page not found" />} />
