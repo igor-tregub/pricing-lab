@@ -1224,6 +1224,37 @@ The ground truth shows which price is truly best over a year next to the best ov
 
 ---
 
+## CUPED in the 12-month projection (Task 29)
+
+Requested by the owner after the plan was complete (decision log 34).
+
+### Task 29: CUPED in the 12-month projection
+
+The 12-month projection adjusts each customer's GP for their GP before the test, as the main GP result does, so a chance head start in one arm is no longer multiplied over a year (decision 34).
+
+**Files:**
+- Modify: `backend/app/experiments/projection.py` (`project_annual` applies CUPED when the frame has `gp_pre`; `ASSUMPTIONS` names the adjustment), `backend/app/experiments/readout.py` and `backend/app/experiments/calibration.py` only if the frame they pass lacks `gp_pre`. Test: `backend/tests/experiments/test_projection.py`, `backend/tests/experiments/test_readout.py`, `backend/tests/experiments/test_calibration.py`
+- Regenerate: `Docs/engine-validation.md` and `.json` (`make validate`)
+
+**Interfaces:**
+- Produces:
+  - `project_annual(m, arm, days, ...)`: when `m` has a `gp_pre` column, each customer's `gp` is replaced by `cuped(gp, gp_pre)` over both arms pooled (θ computed once on the full sample, as `_gp_estimate` does) before `_arrays`; the bootstrap resamples the adjusted values. Without `gp_pre`, behaviour is unchanged. Churn (`h`) and the share active at the start (`s0`) are unchanged.
+  - `ASSUMPTIONS`: the GP line adds that GP is adjusted for each customer's GP before the test (CUPED).
+- UI: none beyond the assumptions text the readout already shows. Stored readouts are frozen and keep their projection.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-29-cuped-projection`.
+- [ ] **Step 2: Write failing tests:**
+  - two arms with the same behaviour during the test except for a head start planted in one arm's GP (with the same head start before the test): the raw projection shows a difference, the CUPED projection shows about none;
+  - with `gp_pre` all zeros, the projection equals the one without `gp_pre`;
+  - on data where test GP follows pre-test GP, the projection's CIs are narrower with CUPED;
+  - a real readout's assumptions name the adjustment.
+- [ ] **Step 3:** Run the tests. Expected: FAIL.
+- [ ] **Step 4:** Implement.
+- [ ] **Step 5: Validate.** Run `make validate` on `main` and on the branch and compare, per scenario: how often the 12-month range covers the truth (band ≥ 85%; before: 99.5% for +15 bps, 98% for −15 bps), the mean projected vs true 12-month effect, and the CI widths. If coverage falls below 85%, stop and report instead of changing the band.
+- [ ] **Step 6:** Re-run Low Germany Experiment 3's spec on a copy of the database and record the projection before and after (trial: +€0.28 / −€2.25 → −€1.00 / −€3.52; truth −€5.53). Run `make test` and `npm run build`; check the readout in the browser. Update the README's methodology. Commit with `feat(experiments): CUPED in the 12-month projection`.
+
+---
+
 ## Self-review notes
 
 - **Environment and workflow:** Task 0 Part A sets up tools, GitHub, `gh` and a private repo before Task 1; Part B covers Docker, Render, going public and branch protection around Task 22. Every task from Task 1 on is one branch and one PR, with CI (added in Task 1) green before the user squash-merges.
