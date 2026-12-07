@@ -777,7 +777,7 @@ The 12-month projection adjusts each customer's test GP with CUPED on their pre-
 
 Validation, before → after (200/200/100 runs): 12-month range covers the truth A/A 96.5% → 96.5%, +15 bps 99.5% → 100%, −15 bps 98.0% → 98.0%; CI width, lasting scenario, −12% to −13%, fading scenario, −20% to −21%; spread of the projection's error around the truth −9% to −25%; mean error unchanged (e.g. +15 bps lasting −€5.01 → −€5.02): CUPED removes the luck of the split, not the churn scenarios' own assumptions.
 
-## [Task 30: Readout summary, form fixes and missing UI components](superpowers/plans/2026-12-03-pricing-prototype.md#task-30-readout-summary-form-fixes-and-missing-ui-components) · PR to follow
+## [Task 30: Readout summary, form fixes and missing UI components](superpowers/plans/2026-12-03-pricing-prototype.md#task-30-readout-summary-form-fixes-and-missing-ui-components) · [PR #15](https://github.com/igor-tregub/pricing-lab/pull/15)
 
 From a design critique of the running app: the readout opens with the result, form errors wait for the user, control borders pass a visible contrast, and checkboxes, icon buttons, tables and empty states come from the UI kit (decision 35).
 

@@ -532,7 +532,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 30: Readout summary, form fixes and missing UI components (2026-12-07)
 
-- **Branch / PR:** `task-30-ux-fixes`, PR to follow
+- **Branch / PR:** `task-30-ux-fixes`, https://github.com/igor-tregub/pricing-lab/pull/15
 - **Built:**
   - `analysis.py`: `verdict_reasons()` beside `verdict()`, from one shared function, so the reasons always match the verdict; `VariantResult.reasons` (empty in older readouts).
   - Readout: a "Result" card first, per variant the verdict, the specific reason, GP change and 12-month range; trust checks and "What was planned" fold beneath it (open when the split check fails); the 12-month tile shows one range format and its explanation moved below.
