@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -97,7 +97,9 @@ describe('ExperimentEdit', () => {
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Name'), 'UK FX +15')
     await user.click(await screen.findByRole('checkbox', { name: /UK all/ }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/experiments/validate', expect.anything()))
     expect(screen.queryByText('Write the hypothesis (at least 20 characters).')).not.toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 50)) // let the validation answer land
     await user.click(screen.getByRole('button', { name: 'Run experiment' }))
     expect((await screen.findAllByText('Write the hypothesis (at least 20 characters).')).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Run experiment' })).toBeDisabled()

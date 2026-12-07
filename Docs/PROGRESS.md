@@ -538,7 +538,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
   - Readout: a "Result" card first, per variant the verdict, the specific reason, GP change and 12-month range; trust checks and "What was planned" fold beneath it (open when the split check fails); the 12-month tile shows one range format and its explanation moved below.
   - New experiment: no errors on a blank form; errors show when a field is left, or all of them on Run with "N to fix"; the Scale wording includes the guardrail condition.
   - UI kit and style guide: `Checkbox`, `IconButton`, `EmptyState`, `Disclosure`, `Table`/`TableHead`/`Th`/`Tr`/`Td`; `line-strong` is `#94A3B8`; `compactRange`. Every checkbox, the Segments icons and the readout, Market model and price tables use them.
-- **Tests:** backend 282 passed (10 new); frontend 84 passed (19 new or rewritten); build clean.
+- **Tests:** after rebasing on Task 29: backend 287 passed (10 new); frontend 84 passed (19 new or rewritten); build clean; `make e2e`'s hero test passes against the branch's app (two selectors updated for the summary and the hidden Compare labels).
 - **Browser check** (a fresh database on port 8001, ±15 bps on UK senders): the summary reads "Churn rose by +2.7 pp, past the +0.5 pp limit. Transfers per customer fell by 14.6%, past the 5.0% limit." for A and "GP per customer is clearly down …" for B; pressing Run on a blank form shows "2 to fix" and the Name error; no checkbox or button on Segments is under 24 px.
 - **Deviations:** a `Disclosure` component was added (D116); the readout and setup screenshots were retaken after rebasing on Task 29 (D123). See D116–D123.
 - **Open issues:** none.

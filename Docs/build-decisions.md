@@ -787,7 +787,7 @@ From a design critique of the running app: the readout opens with the result, fo
 - Decided by: Claude.
 
 **D117. Run stays enabled on a fresh form. Pressing it with problems shows every error, scrolls to "6. Checks", disables Run and shows "N to fix" beside it, linking there; Run comes back as the errors are fixed. Each field's error also shows under the field once it is left.**
-- Why: the owner chose errors after leaving a field or pressing Run; a button disabled from the start can't be pressed to reveal them. Errors next to the field are found faster than in a list at the bottom.
+- Why: the owner chose errors after leaving a field or pressing Run; a button disabled from the start can't be pressed to reveal them. Errors next to the field are found faster than in a list at the bottom. If Run is pressed while validation is still catching up with the last keystroke, the run is sent: the server checks again and any issues show in Checks.
 - If wrong: none; the server still refuses an invalid run.
 - Decided by: owner (when errors show), Claude (how Run behaves).
 

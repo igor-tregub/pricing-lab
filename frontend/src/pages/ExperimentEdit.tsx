@@ -304,7 +304,8 @@ export default function ExperimentEdit() {
   })
   const runIssues = issuesOf(run.error)
   const onRun = () => {
-    if (spec && settled && !hasErrors) {
+    // While validation is still catching up, run anyway: the server checks again and its issues show in Checks.
+    if (spec && !(settled && hasErrors)) {
       run.mutate()
       return
     }

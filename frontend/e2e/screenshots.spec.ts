@@ -66,7 +66,7 @@ test('capture screens', async ({ page, request }) => {
     await expect(page.getByRole('heading', { name: 'Overlap' })).toBeVisible()
   }, true)
   await shot('/experiments/new', 'experiment-setup', () => expect(page.getByText('1. Name and who is in it')).toBeVisible())
-  await shot(`/experiments/${exp.experiment_id}`, 'experiment-readout', () => expect(page.getByText('Variant A vs control')).toBeVisible(), true)
+  await shot(`/experiments/${exp.experiment_id}`, 'experiment-readout', () => expect(page.getByRole('region', { name: 'Result' })).toBeVisible(), true)
   await shot('/clustering', 'clustering', async () => {
     await page.getByRole('button', { name: 'Show elbow chart' }).click()
     await expect(page.getByRole('img', { name: /Elbow chart/ })).toBeVisible({ timeout: 120_000 })
