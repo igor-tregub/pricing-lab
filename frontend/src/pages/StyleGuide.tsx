@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from 'lucide-react'
+import { FlaskConical, Pencil, Trash2, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import {
   bps,
@@ -315,6 +315,22 @@ export default function StyleGuide() {
             <IconButton icon={Pencil} aria-label="Disabled" disabled />
           </div>
           <p className="text-small text-ink-muted">32 px target; the aria-label is required and also shows as a tooltip.</p>
+        </Card>
+
+        <Card title="Side panel (App.tsx)">
+          <div className="flex w-56 flex-col gap-1 rounded-control border border-line bg-surface p-2">
+            <div className="label px-3 pb-1 text-ink-subtle">Test</div>
+            <span className="flex items-center gap-2.5 rounded-control px-3 py-2.5 text-body font-medium text-ink-muted">
+              <UsersRound size={16} aria-hidden="true" /> Segments
+            </span>
+            <span className="flex items-center gap-2.5 rounded-control bg-primary-tint px-3 py-2.5 text-body font-semibold text-primary-hover">
+              <FlaskConical size={16} aria-hidden="true" /> Experiments
+            </span>
+          </div>
+          <p className="text-control text-ink-muted">
+            Group headers are small-caps labels in <code>ink-subtle</code>, with no icon. Every item has a 16 px Lucide icon
+            (<code>aria-hidden</code>), so the two never look alike.
+          </p>
         </Card>
 
         <Card title="EmptyState">

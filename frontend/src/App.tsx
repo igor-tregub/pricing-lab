@@ -1,3 +1,15 @@
+import {
+  ArrowLeftRight,
+  BookOpen,
+  ChartScatter,
+  Euro,
+  FlaskConical,
+  RefreshCw,
+  SlidersHorizontal,
+  User,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react'
 import { Navigate, NavLink, Outlet, Route, Routes } from 'react-router'
 import Clustering from './pages/Clustering'
 import ComingSoon from './pages/ComingSoon'
@@ -16,35 +28,35 @@ import StyleGuide from './pages/StyleGuide'
 import Transfers from './pages/Transfers'
 
 /** The side panel, grouped by job (build decision D131, replacing D130): run tests, set prices and the market, look at
- * the data. The guides sit in the footer. */
-const NAV: { title: string; items: { to: string; label: string }[] }[] = [
+ * the data. The guides sit in the footer. Items carry an icon and headers don't, so headers read as labels (D138). */
+const NAV: { title: string; items: { to: string; label: string; icon: LucideIcon }[] }[] = [
   {
     title: 'Test',
     items: [
-      { to: '/segments', label: 'Segments' },
-      { to: '/clustering', label: 'Clustering' },
-      { to: '/experiments', label: 'Experiments' },
+      { to: '/segments', label: 'Segments', icon: UsersRound },
+      { to: '/clustering', label: 'Clustering', icon: ChartScatter },
+      { to: '/experiments', label: 'Experiments', icon: FlaskConical },
     ],
   },
   {
     title: 'Configure',
     items: [
-      { to: '/pricing', label: 'Pricing' },
-      { to: '/market', label: 'Market model' },
+      { to: '/pricing', label: 'Pricing', icon: Euro },
+      { to: '/market', label: 'Market model', icon: SlidersHorizontal },
     ],
   },
   {
     title: 'Data',
     items: [
-      { to: '/customers', label: 'Customers' },
-      { to: '/transfers', label: 'Transfers' },
-      { to: '/regenerate', label: 'Regenerate data' },
+      { to: '/customers', label: 'Customers', icon: User },
+      { to: '/transfers', label: 'Transfers', icon: ArrowLeftRight },
+      { to: '/regenerate', label: 'Regenerate data', icon: RefreshCw },
     ],
   },
 ]
 
 const navItem = ({ isActive }: { isActive: boolean }) =>
-  `block rounded-control px-3 py-2.5 text-body ${
+  `flex items-center gap-2.5 rounded-control px-3 py-2.5 text-body ${
     isActive ? 'bg-primary-tint font-semibold text-primary-hover' : 'font-medium text-ink-muted hover:bg-canvas hover:text-ink'
   }`
 
@@ -55,11 +67,12 @@ function Shell() {
         <div className="px-3 pb-4 text-[15px] font-bold">Pricing Lab</div>
         {NAV.map((group) => (
           <div key={group.title} role="group" aria-label={group.title} className="flex flex-col gap-1 pb-4">
-            <div className="label px-3 pb-1" aria-hidden="true">
+            <div className="label px-3 pb-1 text-ink-subtle" aria-hidden="true">
               {group.title}
             </div>
             {group.items.map((item) => (
               <NavLink key={item.to} to={item.to} className={navItem}>
+                <item.icon size={16} aria-hidden="true" className="shrink-0" />
                 {item.label}
               </NavLink>
             ))}
@@ -67,6 +80,7 @@ function Shell() {
         ))}
         <div className="mt-auto flex flex-col gap-1 border-t border-line pt-4">
           <NavLink to="/guide" className={navItem}>
+            <BookOpen size={16} aria-hidden="true" className="shrink-0" />
             Experiment guide
           </NavLink>
           <NavLink to="/ui" className="px-3 pt-2 text-small text-ink-subtle hover:text-ink">

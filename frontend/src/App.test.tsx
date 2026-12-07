@@ -35,6 +35,19 @@ describe('side panel', () => {
     expect(links.slice(-2)).toEqual(['Experiment guide', 'Style guide'])
   })
 
+  it('gives every menu item an icon and no group header one, so headers read as labels', () => {
+    setup('/guide')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    for (const link of within(nav).getAllByRole('link').filter((l) => l.textContent !== 'Style guide')) {
+      const icon = link.querySelector('svg')
+      expect(icon, link.textContent ?? '').not.toBeNull()
+      expect(icon).toHaveAttribute('aria-hidden', 'true')
+    }
+    for (const group of within(nav).getAllByRole('group')) {
+      expect(group.firstElementChild?.querySelector('svg')).toBeNull()
+    }
+  })
+
   it('has a page for regenerating the data', async () => {
     setup('/regenerate')
     expect(await screen.findByRole('heading', { name: 'Regenerate data', level: 1 })).toBeInTheDocument()

@@ -1352,7 +1352,7 @@ A design critique of the menus, buttons and descriptions found two critical and 
 **Interfaces:**
 - Produces: `POST /api/segments/corridors {segment_ids: 1–8 distinct}` → `{corridor_id: members}` for the union of the segments, corridors with no members left out; `PageHeader` prop `sticky`.
 - UI:
-  - **Menu:** Test (Segments, Clustering, Experiments), Configure (Pricing, Market model), Data (Customers, Transfers, Regenerate data); Experiment guide and Style guide in the footer.
+  - **Menu:** Test (Segments, Clustering, Experiments), Configure (Pricing, Market model), Data (Customers, Transfers, Regenerate data); Experiment guide and Style guide in the footer. Each item has an icon; group headers have none and are grey.
   - **Regenerate data** moves from Market model to its own page (`/regenerate`), with a danger alert saying what it deletes.
   - **Market model:** "Save as new version" is disabled until a value changes.
   - **New experiment:** the header (Save draft, Run experiment) stays in view; no separate Validate button; the price table shows only corridors the chosen segments send on, its cells stay empty until typed, and "New fee" and "New FX" show each corridor's resulting price; the union size comes from the corridors endpoint.

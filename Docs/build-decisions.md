@@ -898,3 +898,9 @@ The critical and moderate findings of a design critique of menus, buttons and de
 - Why: readouts are frozen (Review Focus 5); without the label the general "X, or Y" sentence read as what happened.
 - If wrong: re-run the experiment's spec as a new experiment to get its reasons.
 - Decided by: Claude.
+
+**D138. Every menu item has a 16 px Lucide icon (Segments, Clustering, Experiments, Pricing, Market model, Customers, Transfers, Regenerate data, Experiment guide); group headers have none and are drawn in `ink-subtle`. `ink-subtle` is now also allowed for small-caps labels.**
+- Why: the owner found headers and items too alike, as both were `ink-muted` and only 16 px apart; of three options drawn (quieter headers, dividers, icons), the owner chose icons.
+- If wrong: the icons are one field per item in `App.tsx`.
+- Decided by: owner (icons), Claude (which icons, grey headers).
+
