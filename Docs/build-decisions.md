@@ -821,7 +821,7 @@ From a design critique of the running app: the readout opens with the result, fo
 - If wrong: none.
 - Decided by: Claude.
 
-## [Task 31: Readout story, section helpers and the experiment guide](superpowers/plans/2026-12-03-pricing-prototype.md#task-31-readout-story-section-helpers-and-the-experiment-guide) · PR to follow
+## [Task 31: Readout story, section helpers and the experiment guide](superpowers/plans/2026-12-03-pricing-prototype.md#task-31-readout-story-section-helpers-and-the-experiment-guide) · [PR #16](https://github.com/igor-tregub/pricing-lab/pull/16)
 
 The readout is regrouped into six chapters, every section gets a plain description and a "How to read this" helper, and a new Experiment guide explains the steps, the concepts and how to read a result, from one content file (decision 36).
 

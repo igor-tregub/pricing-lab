@@ -546,7 +546,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 31: Readout story, section helpers and the experiment guide (2026-12-07)
 
-- **Branch / PR:** `task-31-readout-story`, PR to follow
+- **Branch / PR:** `task-31-readout-story`, https://github.com/igor-tregub/pricing-lab/pull/16
 - **Built:**
   - `content/experimentHelp.ts`: the glossary (24 terms), each of the 11 readout sections' title, description and help (what it shows, key ideas, how to read it), the six chapters and the guide's four steps; one source for the readout and the guide.
   - UI kit and style guide: `Card` and `Disclosure` take `description` and `help` (a "How to read this" button opens the help panel; closed by default, each on its own, also on folded sections); `ChapterLabel`.
