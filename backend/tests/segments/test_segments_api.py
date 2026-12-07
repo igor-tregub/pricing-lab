@@ -146,3 +146,27 @@ def test_attributes_endpoint(client):
     assert attrs["is_active"]["type"] == "boolean"
     assert "UK-PL" in attrs["corridor_id"]["options"] and attrs["gender"]["options"] == ["F", "M", "X"]
     assert "price_sensitivity" not in attrs and "customer_id" not in attrs
+
+
+def test_corridors_of_the_union_of_segments(client, db_path):
+    """Members per corridor across the chosen segments, each customer once: the experiment form shows only these."""
+    a = create(client, "UK-PL", UK_PL)["segment_id"]
+    b = create(client, "DE", DE)["segment_id"]
+    body = client.post("/api/segments/corridors", json={"segment_ids": [a, b]}).json()
+    assert set(body) == {"UK-PL", "DE-PL", "DE-RO", "DE-TR", "DE-UA"} - {c for c in body if body[c] == 0}
+    assert all(n > 0 for n in body.values())
+    assert body["UK-PL"] == count(db_path, UK_PL)
+    assert sum(n for c, n in body.items() if c.startswith("DE")) == count(db_path, DE)
+    # Overlapping segments count each customer once
+    c = create(client, "UK", UK)["segment_id"]
+    union = client.post("/api/segments/corridors", json={"segment_ids": [a, c]}).json()
+    assert sum(union.values()) == count(db_path, UK)
+
+
+@pytest.mark.parametrize("ids", [[], list(range(1, 10)), [1, 1]])
+def test_corridors_needs_1_to_8_distinct_segments(client, ids):
+    assert client.post("/api/segments/corridors", json={"segment_ids": ids}).status_code == 422
+
+
+def test_corridors_unknown_segment_404(client):
+    assert client.post("/api/segments/corridors", json={"segment_ids": [999]}).status_code == 404

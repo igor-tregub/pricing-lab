@@ -20,7 +20,6 @@ const STATE: MarketState = { version: 1, params: DEFAULTS, defaults: DEFAULTS, h
 function setup() {
   vi.mocked(api.get).mockResolvedValue(STATE)
   vi.mocked(api.put).mockImplementation(async (_p, body) => ({ ...STATE, version: 2, params: body as MarketParams }))
-  vi.mocked(api.post).mockResolvedValue({ customers: 50000, transfers: 886793, seconds: 3.6 })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MarketModel />
@@ -31,6 +30,32 @@ function setup() {
 describe('MarketModel', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('cannot save until something changes, whatever order the server sends the params in', async () => {
+    const { december_factor, payday_factor, ...rest } = DEFAULTS
+    vi.mocked(api.get).mockResolvedValue({ ...STATE, params: { december_factor, payday_factor, ...rest } })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MarketModel />
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+    const churn = await screen.findByLabelText('Price effect on churn')
+    const save = screen.getByRole('button', { name: 'Save as new version' })
+    expect(save).toBeDisabled()
+    await user.clear(churn)
+    await user.type(churn, '2')
+    expect(save).toBeEnabled()
+    await user.clear(churn)
+    await user.type(churn, '4')
+    expect(save).toBeDisabled()
+  })
+
+  it('does not offer to regenerate data (it has its own page)', async () => {
+    setup()
+    await screen.findByLabelText('Price effect on churn')
+    expect(screen.queryByRole('button', { name: /Regenerate/ })).not.toBeInTheDocument()
+  })
+
   it('saves edited params as a new version', async () => {
     setup()
     const user = userEvent.setup()
@@ -40,26 +65,5 @@ describe('MarketModel', () => {
     await user.click(screen.getByRole('button', { name: 'Save as new version' }))
     expect(api.put).toHaveBeenCalledWith('/api/market-params', { ...DEFAULTS, churn_weight: 2 })
     expect(await screen.findByText(/Saved as version 2/)).toBeInTheDocument()
-  })
-
-  it('asks before regenerating, then regenerates', async () => {
-    setup()
-    const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Regenerate data…' }))
-    const dialog = screen.getByRole('dialog')
-    expect(dialog).toHaveTextContent('This deletes all experiments. Segment definitions are kept.')
-    expect(api.post).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Delete experiments and regenerate' }))
-    expect(api.post).toHaveBeenCalledWith('/api/admin/regenerate', { seed: 42, n_customers: 50000 })
-    expect(await screen.findByText(/886,793 transfers/)).toBeInTheDocument()
-  })
-
-  it('cancel closes the dialog without regenerating', async () => {
-    setup()
-    const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Regenerate data…' }))
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
   })
 })

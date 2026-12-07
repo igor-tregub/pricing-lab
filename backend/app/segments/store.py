@@ -140,3 +140,14 @@ def overlap(conn: duckdb.DuckDBPyConnection, segment_ids: list[int], as_of: date
         "intersections": intersections,
         "customers": total,
     }
+
+
+def corridors(conn: duckdb.DuckDBPyConnection, segment_ids: list[int], as_of: date | None = None) -> dict[str, int]:
+    """Members per corridor in the union of the segments (each customer once); corridors with none are left out."""
+    segs = [get_segment(conn, sid, with_count=False) for sid in segment_ids]
+    ids = np.unique(np.concatenate([member_ids(conn, [Rule(**r) for r in s["rules"]], as_of) for s in segs]))
+    rows = conn.execute(
+        "select corridor_id, count(*) from customers where customer_id in (select unnest(?)) group by 1 order by 2 desc, 1",
+        [ids.tolist()],
+    ).fetchall()
+    return {c: int(n) for c, n in rows}

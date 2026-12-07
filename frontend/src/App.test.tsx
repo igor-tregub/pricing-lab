@@ -21,16 +21,36 @@ function setup(path: string) {
 }
 
 describe('side panel', () => {
-  it('groups the pages into Experiment and Data, Experiment first', () => {
+  it('groups the pages by job: Test, Configure, Data; the guides sit in the footer', () => {
     setup('/guide')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     const groups = within(nav).getAllByRole('group')
-    expect(groups.map((g) => g.getAttribute('aria-label') ?? within(g).getByText(/^(Experiment|Data)$/).textContent)).toEqual(['Experiment', 'Data'])
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Test', 'Configure', 'Data'])
     const names = (name: string) =>
       within(within(nav).getByRole('group', { name })).getAllByRole('link').map((l) => l.textContent)
-    expect(names('Experiment')).toEqual(['Segments', 'Clustering', 'Experiments', 'Experiment guide', 'Market model'])
-    expect(names('Data')).toEqual(['Customers', 'Transfers', 'Pricing'])
-    expect(within(nav).getByRole('link', { name: 'Style guide' })).toBeInTheDocument()
+    expect(names('Test')).toEqual(['Segments', 'Clustering', 'Experiments'])
+    expect(names('Configure')).toEqual(['Pricing', 'Market model'])
+    expect(names('Data')).toEqual(['Customers', 'Transfers', 'Regenerate data'])
+    const links = within(nav).getAllByRole('link').map((l) => l.textContent)
+    expect(links.slice(-2)).toEqual(['Experiment guide', 'Style guide'])
+  })
+
+  it('gives every menu item an icon and no group header one, so headers read as labels', () => {
+    setup('/guide')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    for (const link of within(nav).getAllByRole('link').filter((l) => l.textContent !== 'Style guide')) {
+      const icon = link.querySelector('svg')
+      expect(icon, link.textContent ?? '').not.toBeNull()
+      expect(icon).toHaveAttribute('aria-hidden', 'true')
+    }
+    for (const group of within(nav).getAllByRole('group')) {
+      expect(group.firstElementChild?.querySelector('svg')).toBeNull()
+    }
+  })
+
+  it('has a page for regenerating the data', async () => {
+    setup('/regenerate')
+    expect(await screen.findByRole('heading', { name: 'Regenerate data', level: 1 })).toBeInTheDocument()
   })
 
   it('opens on Experiments', async () => {

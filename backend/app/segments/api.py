@@ -1,4 +1,4 @@
-"""/api/segments: CRUD, live count preview and overlap."""
+"""/api/segments: CRUD, live count preview, overlap and members per corridor."""
 
 from typing import Annotated, Any
 
@@ -36,6 +36,17 @@ class PreviewIn(BaseModel):
 
 class OverlapIn(BaseModel):
     segment_ids: list[int] = Field(min_length=2, max_length=8)
+
+    @field_validator("segment_ids")
+    @classmethod
+    def distinct(cls, v: list[int]) -> list[int]:
+        if len(set(v)) != len(v):
+            raise ValueError("segment ids must be distinct")
+        return v
+
+
+class CorridorsIn(BaseModel):
+    segment_ids: list[int] = Field(min_length=1, max_length=8)
 
     @field_validator("segment_ids")
     @classmethod
@@ -98,6 +109,12 @@ def preview(body: PreviewIn, conn: Conn) -> dict[str, int]:
 @router.post("/overlap")
 def overlap(body: OverlapIn, conn: Conn) -> dict[str, Any]:
     return _errors(store.overlap, conn, body.segment_ids)
+
+
+@router.post("/corridors")
+def corridors(body: CorridorsIn, conn: Conn) -> dict[str, int]:
+    """Members per corridor across the chosen segments: the experiment form prices only these."""
+    return _errors(store.corridors, conn, body.segment_ids)
 
 
 @router.get("/{segment_id}")

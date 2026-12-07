@@ -3,12 +3,19 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
-import { Alert, Button, Card, ChapterLabel, Checkbox, CheckboxGroup, Disclosure, EmptyState, Field, IconButton, Tabs } from './index'
+import { Alert, Button, Card, ChapterLabel, Checkbox, CheckboxGroup, Disclosure, EmptyState, Field, IconButton, PageHeader, Tabs } from './index'
 
 describe('ui components', () => {
   it('Field is found by its label', () => {
     render(<Field label="FX margin" suffix="bps" defaultValue="60" />)
     expect(screen.getByLabelText('FX margin')).toHaveValue('60')
+  })
+
+  it('a sticky PageHeader stays at the top with its actions; a plain one scrolls away', () => {
+    const { rerender } = render(<PageHeader title="New experiment" actions={<Button>Run</Button>} sticky />)
+    expect(screen.getByRole('banner')).toHaveClass('sticky', 'top-0')
+    rerender(<PageHeader title="New experiment" actions={<Button>Run</Button>} />)
+    expect(screen.getByRole('banner')).not.toHaveClass('sticky')
   })
 
   it('Field with an error is marked invalid and shows the message', () => {

@@ -25,10 +25,13 @@ function unproven(r: VerdictReason, v: Variant, rule: DecisionRule): string {
   return `transfers can't yet be shown to fall by less than ${pct(rule.max_send_rate_drop_rel)} (their CI reaches ${signedPct(v.metrics.send_rate.rel_ci_low)})`
 }
 
+const VERDICT_NAME: Record<Verdict, string> = { scale: 'Scale', hold: 'Hold', stop: 'Stop', unclear: 'Unclear' }
+
 /** The specific reason for a variant's verdict, in words, from the reasons the backend gives (decision 35). */
 export function reasonText(v: Variant, rule: DecisionRule, guardrails: Guardrail[]): string {
   const reasons = v.reasons ?? []
-  if (reasons.length === 0) return VERDICT_TEXT[v.verdict]
+  // Older readouts carry no reasons and are never recomputed: give the rule, labelled as such, not a guess at the cause.
+  if (reasons.length === 0) return `Saved before reasons were recorded. The rule for ${VERDICT_NAME[v.verdict]}: ${VERDICT_TEXT[v.verdict]}`
   const gp = v.metrics.gp_per_customer
   const mde = pct(rule.mde_rel ?? 0)
   const parts: string[] = []

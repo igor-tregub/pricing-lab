@@ -860,3 +860,47 @@ The readout is regrouped into six chapters, every section gets a plain descripti
 - If wrong: none; the groups are one list in `App.tsx`.
 - Decided by: owner (groups, order, start page), Claude (labels, no folding).
 
+## [Task 32: UX review fixes: menu, actions, price table and readable rules](superpowers/plans/2026-12-03-pricing-prototype.md#task-32-ux-review-fixes-menu-actions-price-table-and-readable-rules) · [PR #18](https://github.com/igor-tregub/pricing-lab/pull/18)
+
+The critical and moderate findings of a design critique of menus, buttons and descriptions, fixed.
+
+**D131. The side panel is grouped by job: Test (Segments, Clustering, Experiments), Configure (Pricing, Market model), Data (Customers, Transfers, Regenerate data); Experiment guide moves to the footer above Style guide. Replaces D130's groups; the app still opens on Experiments.**
+- Why: Pricing sets the price every control arm is charged, so it is a setting, not data; Market model held a data-destroying action; the guide sat between working pages.
+- If wrong: the groups are one list in `App.tsx`.
+- Decided by: owner (fix the critique's findings), Claude (group names, footer).
+
+**D132. Regenerate data is its own page under Data, with a danger alert above the form, instead of a card at the bottom of Market model.**
+- Why: it deletes every experiment and resets the market model; it shouldn't sit beside everyday settings, and the menu now names it.
+- If wrong: none; the confirmation dialog is unchanged.
+- Decided by: Claude.
+
+**D133. A proposed cluster rule that splits `days_since_last` above `NEVER / 2` becomes `transfers_12m = 0` (or `> 0`); it is the one rule that may use an attribute outside the selected ones.**
+- Why: the tree splits halfway between the real maximum (≤ 365) and the never-sent value 9999, giving "Days since last transfer > 5200". With 365 days of history, no transfers in 12 months is the same set of customers.
+- If wrong: if history ever goes beyond 12 months, use a "has sent" attribute instead.
+- Decided by: Claude.
+
+**D134. New `POST /api/segments/corridors` gives members per corridor for the union of the chosen segments; the experiment form prices only those corridors, says how many it hides, and takes the union size from it.**
+- Why: prices on corridors with no customers in the test don't matter. It also fixes the union shown for two or more segments, which was the whole customer base (`overlap.customers`), not the union.
+- If wrong: none; with no segment picked every corridor shows.
+- Decided by: Claude.
+
+**D135. Variant price cells have no placeholder; "Δ fee" and "Δ FX" become "New fee" and "New FX", showing the resulting price and its change, e.g. "€1.09 (+€0.10)".**
+- Why: the grey default in an empty cell read as a value already entered; the new columns show what each corridor will charge, bulk change included.
+- If wrong: none.
+- Decided by: Claude.
+
+**D136. The New experiment header is sticky (`PageHeader sticky`, in the style guide), and the Checks card loses its Validate button.**
+- Why: Run experiment was only at the top of a long form; validation already runs as the form changes and again on Run.
+- If wrong: none.
+- Decided by: Claude.
+
+**D137. A readout stored without reasons says "Saved before reasons were recorded. The rule for <verdict>: …"; the reasons aren't recomputed.**
+- Why: readouts are frozen (Review Focus 5); without the label the general "X, or Y" sentence read as what happened.
+- If wrong: re-run the experiment's spec as a new experiment to get its reasons.
+- Decided by: Claude.
+
+**D138. Every menu item has a 16 px Lucide icon (Segments, Clustering, Experiments, Pricing, Market model, Customers, Transfers, Regenerate data, Experiment guide); group headers have none and are drawn in `ink-subtle`. `ink-subtle` is now also allowed for small-caps labels.**
+- Why: the owner found headers and items too alike, as both were `ink-muted` and only 16 px apart; of three options drawn (quieter headers, dividers, icons), the owner chose icons.
+- If wrong: the icons are one field per item in `App.tsx`.
+- Decided by: owner (icons), Claude (which icons, grey headers).
+

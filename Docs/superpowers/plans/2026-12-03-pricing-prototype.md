@@ -1337,6 +1337,34 @@ The readout is hard to follow for someone new to experiments. Its sections are r
 - [x] **Step 4:** Implement: the UI kit changes in the style guide first, then the content file, the readout, then the guide.
 - [x] **Step 5:** Run `make test` and `npm run build`; check the readout and the guide in the browser at 1440 and 800 px, including a readout with a failed split check and one with several variants. Run the hero e2e test; retake the readout screenshot. List every description, help text and glossary definition in the PR body for the owner's review of the wording. Commit with `feat(experiments): readout story, section helpers and the experiment guide`.
 
+## Fixes from the UX review (Task 32)
+
+A design critique of the menus, buttons and descriptions found two critical and five moderate problems. This task fixes all seven.
+
+### Task 32: UX review fixes: menu, actions, price table and readable rules
+
+**Files:**
+- Create: `frontend/src/pages/RegenerateData.tsx`, `frontend/src/lib/forms.ts`
+- Modify: `frontend/src/App.tsx` (menu and route), `frontend/src/pages/MarketModel.tsx`, `frontend/src/pages/ExperimentEdit.tsx`, `frontend/src/components/PriceOverrideTable.tsx`, `frontend/src/components/ui/PageHeader.tsx` (`sticky`), `frontend/src/pages/StyleGuide.tsx`, `frontend/src/lib/verdict.ts`, `backend/app/segments/api.py` and `store.py` (`POST /api/segments/corridors`), `backend/app/clustering/describe.py`
+- Test: `frontend/src/App.test.tsx`, `frontend/src/pages/{MarketModel,RegenerateData,ExperimentEdit,ExperimentGuide,ExperimentReadout}.test.tsx`, `frontend/src/components/ui/ui.test.tsx`, `backend/tests/segments/test_segments_api.py`, `backend/tests/clustering/test_describe.py`
+- Retake: every README screenshot (the menu changes)
+
+**Interfaces:**
+- Produces: `POST /api/segments/corridors {segment_ids: 1–8 distinct}` → `{corridor_id: members}` for the union of the segments, corridors with no members left out; `PageHeader` prop `sticky`.
+- UI:
+  - **Menu:** Test (Segments, Clustering, Experiments), Configure (Pricing, Market model), Data (Customers, Transfers, Regenerate data); Experiment guide and Style guide in the footer. Each item has an icon; group headers have none and are grey.
+  - **Regenerate data** moves from Market model to its own page (`/regenerate`), with a danger alert saying what it deletes.
+  - **Market model:** "Save as new version" is disabled until a value changes.
+  - **New experiment:** the header (Save draft, Run experiment) stays in view; no separate Validate button; the price table shows only corridors the chosen segments send on, its cells stay empty until typed, and "New fee" and "New FX" show each corridor's resulting price; the union size comes from the corridors endpoint.
+  - **Readout:** a readout stored without reasons says so and gives the rule for its verdict.
+  - **Clustering:** a split that only separates never-senders reads "Transfers, 12 months = 0" (or "> 0"), not "Days since last transfer > 5200".
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-32-ux-review-fixes`.
+- [x] **Step 2:** Write failing tests for each fix above.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement, with the `sticky` header in the style guide first.
+- [x] **Step 5:** Run `make test`, `npm run build` and the hero e2e test; check each fix in the browser; retake the README screenshots. Commit with `fix(ui): UX review fixes: menu, actions, price table and readable rules`.
+
 ---
 
 ## Self-review notes
