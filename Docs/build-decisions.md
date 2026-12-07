@@ -742,7 +742,7 @@ The user picks the clustering attributes and asks for the elbow chart with a but
 - If wrong: returning to an earlier selection recomputes it.
 - Decided by: owner (no caching), Claude (keeping runs for saving).
 
-## [Task 28: 12-month true GP curve](superpowers/plans/2026-12-03-pricing-prototype.md#task-28-12-month-true-gp-curve) · PR to follow
+## [Task 28: 12-month true GP curve](superpowers/plans/2026-12-03-pricing-prototype.md#task-28-12-month-true-gp-curve) · [PR #12](https://github.com/igor-tregub/pricing-lab/pull/12)
 
 The ground truth adds a true GP curve over 365 days with its own true best price, next to the curve over the test's days (decision 33).
 

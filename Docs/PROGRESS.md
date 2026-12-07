@@ -506,7 +506,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 28: 12-month true GP curve (2026-12-07)
 
-- **Branch / PR:** `task-28-annual-true-curve`, PR to follow
+- **Branch / PR:** `task-28-annual-true-curve`, https://github.com/igor-tregub/pricing-lab/pull/12
 - **Built:**
   - `runner.py`: `_true_curve` takes a number of days; `RunData.true_curve_annual` is the same curve over 365 days from the test's start. `readout.py`: `GroundTruth.true_curve_annual` and `true_best_x_annual`, empty in older readouts.
   - Readout page: with the ground truth revealed, the GP chart adds the 12-month true curve, and one sentence compares the true best price over the test with the one over 12 months.
