@@ -922,7 +922,7 @@ Each evidence row shows the interval in % too, and a guardrail row says where it
 - If wrong: none; the line is one component.
 - Decided by: owner (show the % interval), Claude (guardrail line instead of a marker).
 
-## [Task 35: Duplicate an experiment](superpowers/plans/2026-12-03-pricing-prototype.md#task-35-duplicate-an-experiment) · PR_LINK
+## [Task 35: Duplicate an experiment](superpowers/plans/2026-12-03-pricing-prototype.md#task-35-duplicate-an-experiment) · [PR #21](https://github.com/igor-tregub/pricing-lab/pull/21)
 
 Any experiment can be copied as a new draft, changed and run.
 
