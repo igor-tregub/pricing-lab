@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -116,6 +116,24 @@ describe('ExperimentEdit', () => {
     expect(screen.getAllByText('€1.09')[0]).toBeInTheDocument()
   })
 
+  it('takes a bulk change as a percentage, and previews it rounded', async () => {
+    setup([])
+    const user = userEvent.setup()
+    await screen.findByLabelText('A UK→PL fee')
+    const fxUnit = screen.getByRole('radiogroup', { name: 'A bulk FX unit' })
+    expect(within(fxUnit).getByRole('radio', { name: 'bps' })).toBeChecked()
+    await user.type(screen.getByLabelText('A bulk FX change'), '5')
+    await user.click(within(fxUnit).getByRole('radio', { name: '%' }))
+    expect(screen.getByLabelText('A bulk FX change')).toHaveValue('') // switching clears the value
+
+    await user.type(screen.getByLabelText('A bulk FX change'), '10')
+    expect(screen.getByText('50 bps')).toBeInTheDocument() // 45 bps + 10% = 49.5, half up
+
+    await user.click(within(screen.getByRole('radiogroup', { name: 'A bulk fee unit' })).getByRole('radio', { name: '%' }))
+    await user.type(screen.getByLabelText('A bulk fee change'), '2.5')
+    expect(screen.getAllByText('€1.01')[0]).toBeInTheDocument() // €0.99 + 2.5% = 101.475 cents
+  })
+
   it('shows no errors on a blank form', async () => {
     setup([])
     expect(await screen.findByLabelText('Name')).toBeInTheDocument()
@@ -160,6 +178,40 @@ describe('ExperimentEdit', () => {
     await user.click(await screen.findByRole('checkbox', { name: /^UK all/ }))
     expect(await screen.findByText(/charges the same as control/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run experiment' })).toBeEnabled()
+  })
+
+  it('opens a saved % change with the % unit selected', async () => {
+    const spec: ExperimentSpec = {
+      name: 'UK fee +10%', segment_ids: [1], eligible_share: 1, control_share: 0.5, duration_days: 28, seed: 42,
+      variants: [{ name: 'A', share: 0.5, overrides: [{ corridor_id: null, fee_delta_pct: 10 }] }],
+      prereg: { hypothesis: 'A ten per cent higher fee lifts GP.', primary_metric: 'gp_per_customer', guardrails: [], decision_rule: { mde_rel: 0.03, max_churn_increase_pp: 0.5, max_send_rate_drop_rel: 0.05 } },
+    }
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/api/segments') return SEGMENTS
+      if (path === '/api/prices') return PRICES
+      if (path === '/api/experiments/9') return { experiment_id: 9, name: spec.name, status: 'draft', spec } as unknown as Experiment
+      throw new Error(`unexpected GET ${path}`)
+    })
+    vi.mocked(api.post).mockImplementation(async (path: string) => {
+      if (path === '/api/experiments/power') return POWER
+      if (path === '/api/experiments/validate') return { issues: [] }
+      if (path === '/api/segments/corridors') return CORRIDORS
+      throw new Error(`unexpected POST ${path}`)
+    })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/experiments/9/edit']}>
+          <Routes>
+            <Route path="/experiments/:id/edit" element={<ExperimentEdit />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByDisplayValue('UK fee +10%')).toBeInTheDocument()
+    expect(screen.getByLabelText('A bulk fee change')).toHaveValue('10')
+    expect(within(screen.getByRole('radiogroup', { name: 'A bulk fee unit' })).getByRole('radio', { name: '%' })).toBeChecked()
+    expect(within(screen.getByRole('radiogroup', { name: 'A bulk FX unit' })).getByRole('radio', { name: 'bps' })).toBeChecked()
+    expect(screen.getAllByText('€1.09')[0]).toBeInTheDocument() // €0.99 + 10% = 108.9 cents
   })
 
   it('runs an existing draft and lands on its readout, not back on the cached draft', async () => {

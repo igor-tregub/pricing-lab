@@ -31,7 +31,7 @@ export function NumberCell({ label, suffix, changed, invalid, className = '', ..
         {...props}
       />
       {suffix && (
-        <span className="flex items-center border-l border-line bg-canvas px-2 text-small text-ink-muted">{suffix}</span>
+        <span className="flex items-center whitespace-nowrap border-l border-line bg-canvas px-2 text-small text-ink-muted">{suffix}</span>
       )}
     </div>
   )
