@@ -69,12 +69,16 @@ function readout(trust: Readout['trust'], annual: Readout['variants'][number]['a
   }
 }
 
-function setup(trust: Readout['trust'], annual: Readout['variants'][number]['annual_impact'] = undefined) {
+function setup(
+  trust: Readout['trust'],
+  annual: Readout['variants'][number]['annual_impact'] = undefined,
+  overrides: Experiment['spec']['variants'][number]['overrides'] = [{ corridor_id: null, fx_delta_bps: 15 }],
+) {
   const exp: Experiment = {
     experiment_id: 7, name: 'FX +15', status: 'completed', market_params_version: 1, created_at: '2026-12-01T00:00:00', run_at: '2026-12-01T00:00:00',
     spec: {
       name: 'FX +15', segment_ids: [1], eligible_share: 1, control_share: 0.5, duration_days: 28, seed: 42,
-      variants: [{ name: 'A', share: 0.5, overrides: [{ corridor_id: null, fx_delta_bps: 15 }] }],
+      variants: [{ name: 'A', share: 0.5, overrides }],
       prereg: { hypothesis: 'Fifteen more bps lifts GP.', primary_metric: 'gp_per_customer', guardrails: ['churn'], decision_rule: { mde_rel: 0.03, max_churn_increase_pp: 0.5, max_send_rate_drop_rel: 0.05 } },
     },
     readout: readout(trust, annual),
@@ -104,6 +108,20 @@ describe('ExperimentReadout duplicate', () => {
     await user.click(await screen.findByRole('button', { name: 'Duplicate' }))
     expect(api.post).toHaveBeenCalledWith('/api/experiments/7/duplicate', {})
     expect(await screen.findByRole('heading', { name: 'Editing draft' })).toBeInTheDocument()
+  })
+})
+
+describe('ExperimentReadout price summary', () => {
+  it('states a bulk change as an amount or a percentage', async () => {
+    setup(TRUST, undefined, [{ corridor_id: null, fee_delta_pct: 10, fx_delta_pct: 3 }])
+    await userEvent.click(await screen.findByRole('button', { name: /What was planned/ }))
+    expect(await screen.findByText('all corridors: fee +10.0%, FX +3.0%')).toBeInTheDocument()
+  })
+
+  it('still states an amount change in € and bps', async () => {
+    setup(TRUST)
+    await userEvent.click(await screen.findByRole('button', { name: /What was planned/ }))
+    expect(await screen.findByText('all corridors: FX +15 bps')).toBeInTheDocument()
   })
 })
 

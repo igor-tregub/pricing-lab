@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { PriceCell, PriceOverride } from '../api/types'
 import { bulkOf, resolvePrice, setBulk, setCorridor } from '../lib/experiments'
 import { bps, corridor, money, signedBps, signedMoney } from '../lib/format'
-import { NumberCell, Table, TableHead, Td, Th, Tr } from './ui'
+import { NumberCell, Table, TableHead, Td, Th, Tr, UnitToggle } from './ui'
 
 export interface PriceOverrideTableProps {
   /** Default prices, one per corridor. */
@@ -65,10 +65,16 @@ function DraftCell({
 /**
  * Default vs variant price per corridor, with the new price and its change. Cells stay empty until typed (a grey
  * number in them read as a value already entered); the New columns show what each corridor will charge. The first row changes every corridor
- * at once (a bulk delta); a value typed in a corridor's own row replaces the bulk result for that corridor.
+ * at once (a bulk change, per field an amount or a %); a value typed in a corridor's own row replaces the bulk result
+ * for that corridor.
  */
 export function PriceOverrideTable({ base, targetedCorridors, value, onChange, name }: PriceOverrideTableProps) {
   const bulk = bulkOf(value)
+  // The unit picked for an empty field; a saved value decides it (so a loaded % change opens on %).
+  const [feePick, setFeePick] = useState<'eur' | 'pct'>('eur')
+  const [fxPick, setFxPick] = useState<'bps' | 'pct'>('bps')
+  const feeUnit = bulk?.fee_delta_pct != null ? 'pct' : bulk?.fee_delta_eur != null ? 'eur' : feePick
+  const fxUnit = bulk?.fx_delta_pct != null ? 'pct' : bulk?.fx_delta_bps != null ? 'bps' : fxPick
   const rows = base.filter((c) => targetedCorridors.includes(c.corridor_id))
 
   return (
@@ -88,21 +94,45 @@ export function PriceOverrideTable({ base, targetedCorridors, value, onChange, n
               All corridors (bulk change)
             </Td>
             <Td dense>
-              <DraftCell
-                label={`${name} bulk fee change`}
-                suffix="± €"
-                value={bulk?.fee_delta_eur ?? null}
-                onCommit={(v) => onChange(setBulk(value, v, bulk?.fx_delta_bps ?? null))}
-              />
+              <div className="flex items-center gap-2">
+                <UnitToggle
+                  label={`${name} bulk fee unit`}
+                  options={[{ value: 'eur', label: '€' }, { value: 'pct', label: '%' }]}
+                  value={feeUnit}
+                  onChange={(u) => {
+                    setFeePick(u as 'eur' | 'pct')
+                    onChange(setBulk(value, { fee_delta_eur: null, fee_delta_pct: null })) // switching clears the value
+                  }}
+                />
+                <DraftCell
+                  key={feeUnit}
+                  label={`${name} bulk fee change`}
+                  suffix={feeUnit === 'pct' ? '± %' : '± €'}
+                  value={(feeUnit === 'pct' ? bulk?.fee_delta_pct : bulk?.fee_delta_eur) ?? null}
+                  onCommit={(v) => onChange(setBulk(value, feeUnit === 'pct' ? { fee_delta_pct: v } : { fee_delta_eur: v }))}
+                />
+              </div>
             </Td>
             <Td dense>
-              <DraftCell
-                label={`${name} bulk FX change`}
-                suffix="± bps"
-                integer
-                value={bulk?.fx_delta_bps ?? null}
-                onCommit={(v) => onChange(setBulk(value, bulk?.fee_delta_eur ?? null, v))}
-              />
+              <div className="flex items-center gap-2">
+                <UnitToggle
+                  label={`${name} bulk FX unit`}
+                  options={[{ value: 'bps', label: 'bps' }, { value: 'pct', label: '%' }]}
+                  value={fxUnit}
+                  onChange={(u) => {
+                    setFxPick(u as 'bps' | 'pct')
+                    onChange(setBulk(value, { fx_delta_bps: null, fx_delta_pct: null })) // switching clears the value
+                  }}
+                />
+                <DraftCell
+                  key={fxUnit}
+                  label={`${name} bulk FX change`}
+                  suffix={fxUnit === 'pct' ? '± %' : '± bps'}
+                  integer={fxUnit === 'bps'}
+                  value={(fxUnit === 'pct' ? bulk?.fx_delta_pct : bulk?.fx_delta_bps) ?? null}
+                  onCommit={(v) => onChange(setBulk(value, fxUnit === 'pct' ? { fx_delta_pct: v } : { fx_delta_bps: v }))}
+                />
+              </div>
             </Td>
             <Td dense colSpan={2} />
           </Tr>

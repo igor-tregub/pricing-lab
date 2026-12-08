@@ -7,7 +7,7 @@ from app.db import connect
 from app.experiments.models import DecisionRule, ExperimentSpec, PreRegistration, PriceOverride, Variant
 from app.experiments.validation import resolve_prices, validate_experiment
 from app.pricing.corridors import CORRIDORS
-from app.pricing.validation import PriceCell
+from app.pricing.validation import PriceCell, validate_prices
 from app.segments.rules import Rule
 from app.segments.store import create_segment
 from app.seed.pipeline import seed_database
@@ -92,6 +92,70 @@ def test_corridor_override_absolute_after_bulk():
 def test_absolute_and_delta_on_same_field_rejected():
     with pytest.raises(ValidationError):
         PriceOverride(corridor_id="UK-PL", fee_eur=1.0, fee_delta_eur=0.1)
+
+
+def _one(override: PriceOverride, fee: float, fx: int) -> PriceCell:
+    """Resolve one bulk override on a single corridor priced at (fee, fx)."""
+    base = [PriceCell(corridor_id="UK-PL", fee_eur=fee, fx_margin_bps=fx)]
+    (cell,) = resolve_prices(Variant(name="A", share=0.5, overrides=[override]), base, {"UK-PL"})
+    return cell
+
+
+@pytest.mark.parametrize(
+    ("pct", "fx", "expected"),
+    [(3, 120, 124), (1, 50, 51), (-10, 45, 41), (0.5, 100, 101)],  # 123.6, 50.5 (half up, not banker's 50), 40.5, 100.5
+)
+def test_bulk_fx_percent_rounds_half_up_to_whole_bps(pct, fx, expected):
+    assert _one(PriceOverride(corridor_id=None, fx_delta_pct=pct), 2.0, fx).fx_margin_bps == expected
+
+
+@pytest.mark.parametrize(
+    ("pct", "fee", "expected"),
+    [(10, 2.0, 2.2), (1, 2.5, 2.53), (-50, 1.99, 1.0)],  # 252.5 cents half up; 99.5 cents half up
+)
+def test_bulk_fee_percent_rounds_half_up_to_the_cent(pct, fee, expected):
+    assert _one(PriceOverride(corridor_id=None, fee_delta_pct=pct), fee, 50).fee_eur == expected
+
+
+def test_fx_percent_result_is_a_whole_number():
+    cell = _one(PriceOverride(corridor_id=None, fx_delta_pct=3), 2.0, 120)
+    assert isinstance(cell.fx_margin_bps, int)
+
+
+def test_corridor_absolute_wins_over_bulk_percent():
+    v = Variant(
+        name="A",
+        share=0.5,
+        overrides=[
+            PriceOverride(corridor_id=None, fee_delta_pct=10, fx_delta_pct=10),
+            PriceOverride(corridor_id="UK-PL", fee_eur=1.29),
+        ],
+    )
+    out = {c.corridor_id: c for c in resolve_prices(v, BASE, {"UK-PL", "UK-RO"})}
+    base = {c.corridor_id: c for c in BASE}
+    assert out["UK-PL"].fee_eur == 1.29
+    assert out["UK-PL"].fx_margin_bps == round(base["UK-PL"].fx_margin_bps * 1.1)
+    assert out["UK-RO"].fee_eur == pytest.approx(round(base["UK-RO"].fee_eur * 1.1, 2))
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"fee_delta_eur": 0.1, "fee_delta_pct": 5},
+        {"fee_eur": 1.0, "fee_delta_pct": 5},
+        {"fx_delta_bps": 5, "fx_delta_pct": 5},
+        {"fx_margin_bps": 50, "fx_delta_pct": 5},
+    ],
+)
+def test_one_form_per_field_includes_percent(kw):
+    with pytest.raises(ValidationError):
+        PriceOverride(corridor_id=None, **kw)
+
+
+def test_percent_below_minus_100_gives_a_fee_the_price_checks_reject():
+    cell = _one(PriceOverride(corridor_id=None, fee_delta_pct=-150), 2.0, 50)
+    assert cell.fee_eur == -1.0
+    assert "fee_eur" in {i.field for i in validate_prices([cell])}
 
 
 # --- validate_experiment ---

@@ -133,6 +133,9 @@ export interface PriceOverride {
   fx_margin_bps?: number | null
   fee_delta_eur?: number | null
   fx_delta_bps?: number | null
+  /** Percentage changes in percent units (3 = +3%); fee rounds half up to the cent, FX to a whole bps. */
+  fee_delta_pct?: number | null
+  fx_delta_pct?: number | null
 }
 
 export interface Variant {

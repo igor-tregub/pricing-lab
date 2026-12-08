@@ -345,8 +345,10 @@ export default function ExperimentReadout() {
             const parts = [
               o.fee_eur != null && `fee ${money(o.fee_eur)}`,
               o.fee_delta_eur != null && `fee ${signedMoney(o.fee_delta_eur)}`,
+              o.fee_delta_pct != null && `fee ${signedPct(o.fee_delta_pct / 100)}`,
               o.fx_margin_bps != null && `FX ${o.fx_margin_bps} bps`,
               o.fx_delta_bps != null && `FX ${signedBps(o.fx_delta_bps)}`,
+              o.fx_delta_pct != null && `FX ${signedPct(o.fx_delta_pct / 100)}`,
             ].filter(Boolean)
             return `${where}: ${parts.join(', ')}`
           })

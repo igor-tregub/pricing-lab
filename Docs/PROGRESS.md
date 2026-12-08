@@ -613,3 +613,13 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Deviations:** not part of the original plan; added as Tasks 36 and 37 after a design session with the owner (D142).
 - **Open issues:** none.
 - **Next:** Task 37 (bulk price change as an amount or a percentage). First step: from an up-to-date `main`, create the branch `task-37-percent-price-change`.
+
+## Task 37: Bulk price change as an amount or a percentage (2026-12-08)
+
+- **Branch / PR:** `task-37-percent-price-change`, https://github.com/igor-tregub/pricing-lab/pull/23
+- **Built:** `PriceOverride` gains `fee_delta_pct` and `fx_delta_pct` (percent units), one form per field; `resolve_prices` and the UI preview apply them with the same half-up rounding (fee to the cent, FX to a whole bps). The bulk row of each variant's price table has a € | % and a bps | % switch (new `UnitToggle` in `components/ui` and the style guide); switching clears that field, and a saved % reopens on %. The readout states "all corridors: fee +10.0%, FX +3.0%".
+- **Tests:** backend 312 passed (16 new); frontend 171 passed (16 new); build clean; lint shows only the two existing warnings; hero e2e test passes against the branch on port 8001.
+- **Browser check** (a copy of the database on port 8001): on a copy of experiment 8, fee +10% previewed €0.99 → €1.09, €1.49 → €1.64, €1.99 → €2.19; FX +3% previewed UK→PL 45 → 46 bps once its own FX was cleared, while corridors with their own FX kept it. It ran; the readout said "all corridors: fee +10.0%, FX +3.0%; …"; duplicating it reopened both switches on % with 10 and 3. The setup screenshot was retaken.
+- **Deviations:** the editor test does not check the spec sent to `/api/experiments/validate`, because validation only runs once the whole form is valid; the % fields are covered by the `setBulk` unit tests and the backend round trip instead. `NumberCell` suffixes no longer wrap ("± €" broke onto two lines in a narrow window).
+- **Open issues:** none.
+- **Next:** none in the plan.

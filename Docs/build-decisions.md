@@ -939,3 +939,17 @@ Clustering step 1 starts with nothing ticked, and the shortcut buttons go.
 - Why: the owner wants the attributes to be a deliberate choice rather than a default everyone runs with. Clustering is the component's only user, so the buttons are removed from the component instead of hidden behind a prop.
 - If wrong: a future multi-select that wants shortcuts would add the prop back; the old version is in git.
 - Decided by: owner (start empty, remove both buttons), Claude (remove from the shared component).
+
+## [Task 37: Bulk price change as an amount or a percentage](superpowers/plans/2026-12-03-pricing-prototype.md#task-37-bulk-price-change-as-an-amount-or-a-percentage) · [PR #23](https://github.com/igor-tregub/pricing-lab/pull/23)
+
+A variant's bulk price change can be given per field as an amount (€ or bps) or as a percentage.
+
+**D143. The % is stored in the spec as `fee_delta_pct` / `fx_delta_pct` and applied per corridor, rounded half up: the fee to the cent, FX to a whole bps. The backend and the UI preview use the same formula, and the backend avoids Python's `round()`.**
+- Why: the owner wants the intent ("FX +3%") kept for editing, duplicating and the readout, and FX margins stay whole bps (Global Constraints). Python's `round()` rounds .5 to even, so 50 bps +1% would preview 51 and charge 50.
+- If wrong: fractional bps would need the integer-bps rule changed across pricing, validation and display.
+- Decided by: owner (% on fee and FX, saved as %, round to whole bps, no extra cap), Claude (half-up formula shared by both sides).
+
+**D144. The % fields are accepted on any override by the API, but the UI offers them only on the bulk row; each bulk field has its own € / bps | % switch, starting on € / bps, and switching clears that field.**
+- Why: the owner chose the bulk row only and one switch per field. Restricting the API to the bulk override would add a rule nothing needs. Clearing on switch stops "5" silently changing meaning from 5 bps to 5%.
+- If wrong: corridor rows could get the switch later with no backend change.
+- Decided by: owner (bulk row, per-field switch, default unit, clear on switch), Claude (API accepts it on any override).

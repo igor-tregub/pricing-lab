@@ -14,7 +14,7 @@ CONTROL = "control"
 class PriceOverride(BaseModel):
     """A change to the default price. corridor_id=None means every targeted corridor (bulk).
 
-    Per field, give either an absolute value or a delta, not both.
+    Per field, give one form only: an absolute value, a delta, or a percentage change (percent units: 3 = +3%).
     """
 
     corridor_id: str | None = None
@@ -22,13 +22,15 @@ class PriceOverride(BaseModel):
     fx_margin_bps: int | None = None
     fee_delta_eur: float | None = None
     fx_delta_bps: int | None = None
+    fee_delta_pct: float | None = None
+    fx_delta_pct: float | None = None
 
     @model_validator(mode="after")
     def one_form_per_field(self) -> Self:
-        if self.fee_eur is not None and self.fee_delta_eur is not None:
-            raise ValueError("give fee_eur or fee_delta_eur, not both")
-        if self.fx_margin_bps is not None and self.fx_delta_bps is not None:
-            raise ValueError("give fx_margin_bps or fx_delta_bps, not both")
+        for forms in (("fee_eur", "fee_delta_eur", "fee_delta_pct"), ("fx_margin_bps", "fx_delta_bps", "fx_delta_pct")):
+            given = [f for f in forms if getattr(self, f) is not None]
+            if len(given) > 1:
+                raise ValueError(f"give one of {', '.join(forms)}, not {' and '.join(given)}")
         return self
 
 

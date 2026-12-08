@@ -1,5 +1,7 @@
 """Pre-launch checks of an experiment spec. Errors block launch; warnings are shown but don't."""
 
+import math
+
 import duckdb
 import numpy as np
 
@@ -11,6 +13,16 @@ from app.segments.rules import Rule, member_ids
 MIN_PER_ARM = 100  # Review Focus 1
 MIN_HYPOTHESIS = 20
 DURATIONS = set(range(7, 85, 7))
+
+
+def apply_pct_fee(fee: float, pct: float) -> float:
+    """Fee changed by pct percent, rounded half up to the cent (the UI preview uses the same formula)."""
+    return math.floor(fee * (100 + pct) + 0.5) / 100
+
+
+def apply_pct_fx(fx: int, pct: float) -> int:
+    """FX margin changed by pct percent, rounded half up to a whole bps (not round(): banker's rounding)."""
+    return math.floor(fx * (100 + pct) / 100 + 0.5)
 
 
 def resolve_prices(variant: Variant, base: list[PriceCell], corridors: set[str]) -> list[PriceCell]:
@@ -27,10 +39,14 @@ def resolve_prices(variant: Variant, base: list[PriceCell], corridors: set[str])
                     fee = o.fee_eur
                 if o.fee_delta_eur is not None:
                     fee = round(fee + o.fee_delta_eur, 2)
+                if o.fee_delta_pct is not None:
+                    fee = apply_pct_fee(fee, o.fee_delta_pct)
                 if o.fx_margin_bps is not None:
                     fx = o.fx_margin_bps
                 if o.fx_delta_bps is not None:
                     fx = fx + o.fx_delta_bps
+                if o.fx_delta_pct is not None:
+                    fx = apply_pct_fx(fx, o.fx_delta_pct)
         out.append(PriceCell(corridor_id=cell.corridor_id, fee_eur=fee, fx_margin_bps=fx))
     return out
 

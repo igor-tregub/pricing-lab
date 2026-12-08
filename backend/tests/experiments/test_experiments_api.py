@@ -157,3 +157,20 @@ def test_duplicate_keeps_the_name_within_80_characters(client):
 
 def test_duplicate_unknown_experiment_404(client):
     assert client.post("/api/experiments/999/duplicate").status_code == 404
+
+
+def test_bulk_percent_change_saves_reads_back_and_runs(client):
+    overrides = [{"corridor_id": None, "fee_delta_pct": 10.0, "fx_delta_pct": 3.0}]
+    r = client.post("/api/experiments", json=spec(variants=[{"name": "A", "share": 0.5, "overrides": overrides}]))
+    assert r.status_code == 201, r.text
+    eid = r.json()["experiment_id"]
+    got = client.get(f"/api/experiments/{eid}").json()["spec"]["variants"][0]["overrides"][0]
+    assert got["fee_delta_pct"] == 10.0 and got["fx_delta_pct"] == 3.0
+    run = client.post(f"/api/experiments/{eid}/run")
+    assert run.status_code == 200, run.text
+
+
+def test_percent_and_amount_on_the_same_field_is_422(client):
+    overrides = [{"corridor_id": None, "fx_delta_bps": 5, "fx_delta_pct": 3.0}]
+    r = client.post("/api/experiments", json=spec(variants=[{"name": "A", "share": 0.5, "overrides": overrides}]))
+    assert r.status_code == 422
