@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useParams } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import type { PowerSuggestion, PriceRow, Segment } from '../api/types'
+import type { Experiment, ExperimentSpec, PowerSuggestion, PriceRow, Segment } from '../api/types'
 import ExperimentEdit from './ExperimentEdit'
 
 vi.mock('../api/client', async (importOriginal) => {
@@ -159,5 +160,57 @@ describe('ExperimentEdit', () => {
     await user.click(await screen.findByRole('checkbox', { name: /^UK all/ }))
     expect(await screen.findByText(/charges the same as control/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run experiment' })).toBeEnabled()
+  })
+
+  it('runs an existing draft and lands on its readout, not back on the cached draft', async () => {
+    // A copy made by Duplicate: a saved draft opened in the editor, then run within the cache's 30 s.
+    const spec: ExperimentSpec = {
+      name: 'Copy of UK test', segment_ids: [1], eligible_share: 1, control_share: 0.5, duration_days: 28, seed: 42,
+      variants: [{ name: 'A', share: 0.5, overrides: [{ corridor_id: null, fx_delta_bps: 5 }] }],
+      prereg: { hypothesis: 'Five more bps lifts GP per customer.', primary_metric: 'gp_per_customer', guardrails: ['churn'], decision_rule: { mde_rel: 0.03, max_churn_increase_pp: 0.5, max_send_rate_drop_rel: 0.05 } },
+    }
+    let ran = false
+    const exp = (): Experiment => ({
+      experiment_id: 9, name: spec.name, status: ran ? 'completed' : 'draft', spec, market_params_version: ran ? 1 : null,
+      market_params: null, readout: null, created_at: '2026-12-08T09:00:00', run_at: ran ? '2026-12-08T09:01:00' : null,
+    } as unknown as Experiment)
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === '/api/segments') return SEGMENTS
+      if (path === '/api/prices') return PRICES
+      if (path === '/api/experiments/9') return exp()
+      throw new Error(`unexpected GET ${path}`)
+    })
+    vi.mocked(api.post).mockImplementation(async (path: string) => {
+      if (path === '/api/experiments/power') return POWER
+      if (path === '/api/experiments/validate') return { issues: [] }
+      if (path === '/api/segments/corridors') return CORRIDORS
+      if (path === '/api/experiments/9/run') {
+        ran = true
+        return {}
+      }
+      throw new Error(`unexpected POST ${path}`)
+    })
+    vi.mocked(api.put).mockResolvedValue(exp())
+    // Stands in for the readout page: it reads the same query and, like it, sends a draft back to the editor.
+    function Readout() {
+      const { id } = useParams()
+      const q = useQuery({ queryKey: ['experiment', id], queryFn: () => api.get<Experiment>(`/api/experiments/${id}`) })
+      if (!q.data) return null
+      return q.data.status === 'draft' ? <h1>Back in the editor by mistake</h1> : <h1>Readout of {q.data.name}</h1>
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })}>
+        <MemoryRouter initialEntries={['/experiments/9/edit']}>
+          <Routes>
+            <Route path="/experiments/:id/edit" element={<ExperimentEdit key="edit" />} />
+            <Route path="/experiments/:id" element={<Readout />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+    expect(await screen.findByDisplayValue('Copy of UK test')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Run experiment' }))
+    expect(await screen.findByRole('heading', { name: 'Readout of Copy of UK test' })).toBeInTheDocument()
   })
 })
