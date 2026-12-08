@@ -913,7 +913,7 @@ The Venn circles are sized by segment, with overlaps to scale where the geometry
 - If wrong: an optimiser over all seven regions (as in venn.js) would get closer for three segments; the layout is one function in `lib/venn.ts`.
 - Decided by: owner (to scale; counts that don't fit outside), Claude (method, leader rules, captions).
 
-## [Task 34: Relative intervals and guardrail checks on the evidence rows](superpowers/plans/2026-12-03-pricing-prototype.md#task-34-relative-intervals-and-guardrail-checks-on-the-evidence-rows) · PR_LINK
+## [Task 34: Relative intervals and guardrail checks on the evidence rows](superpowers/plans/2026-12-03-pricing-prototype.md#task-34-relative-intervals-and-guardrail-checks-on-the-evidence-rows) · [PR #20](https://github.com/igor-tregub/pricing-lab/pull/20)
 
 Each evidence row shows the interval in % too, and a guardrail row says where its worst end falls against the limit.
 
