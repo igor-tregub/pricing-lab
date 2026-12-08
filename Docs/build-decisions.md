@@ -931,7 +931,7 @@ Any experiment can be copied as a new draft, changed and run.
 - If wrong: to get a fresh split instead, the copy would need a new seed; the spec already carries one, so it's a one-line change in the endpoint.
 - Decided by: owner (duplicate, change, run), Claude (keep the seed, where the buttons go, the name).
 
-## [Task 36: Clustering attributes start unselected](superpowers/plans/2026-12-03-pricing-prototype.md#task-36-clustering-attributes-start-unselected) · PR link added after opening
+## [Task 36: Clustering attributes start unselected](superpowers/plans/2026-12-03-pricing-prototype.md#task-36-clustering-attributes-start-unselected) · [PR #22](https://github.com/igor-tregub/pricing-lab/pull/22)
 
 Clustering step 1 starts with nothing ticked, and the shortcut buttons go.
 
