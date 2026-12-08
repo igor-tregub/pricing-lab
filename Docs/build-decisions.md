@@ -940,7 +940,7 @@ Clustering step 1 starts with nothing ticked, and the shortcut buttons go.
 - If wrong: a future multi-select that wants shortcuts would add the prop back; the old version is in git.
 - Decided by: owner (start empty, remove both buttons), Claude (remove from the shared component).
 
-## [Task 37: Bulk price change as an amount or a percentage](superpowers/plans/2026-12-03-pricing-prototype.md#task-37-bulk-price-change-as-an-amount-or-a-percentage) · PR link added after opening
+## [Task 37: Bulk price change as an amount or a percentage](superpowers/plans/2026-12-03-pricing-prototype.md#task-37-bulk-price-change-as-an-amount-or-a-percentage) · [PR #23](https://github.com/igor-tregub/pricing-lab/pull/23)
 
 A variant's bulk price change can be given per field as an amount (€ or bps) or as a percentage.
 
