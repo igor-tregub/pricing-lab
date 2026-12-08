@@ -25,7 +25,8 @@ def _row(r: tuple) -> dict[str, Any]:
         "experiment_id": eid,
         "name": name,
         "status": status,
-        "spec": json.loads(spec),
+        # Read through the model, so specs saved in an older shape (variant `overrides`) leave in the current one.
+        "spec": ExperimentSpec.model_validate_json(spec).model_dump(mode="json"),
         "market_params_version": mpv,
         "market_params": json.loads(mp) if mp else None,
         "readout": json.loads(readout) if readout else None,

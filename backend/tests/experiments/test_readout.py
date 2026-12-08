@@ -3,7 +3,7 @@ import json
 import pytest
 
 from app.db import connect
-from app.experiments.models import DecisionRule, ExperimentSpec, PreRegistration, PriceOverride, Variant
+from app.experiments.models import DecisionRule, ExperimentSpec, PreRegistration, PriceChange, Variant
 from app.experiments.readout import Readout, build_readout
 from app.experiments.runner import run_experiment
 from app.segments.rules import Rule
@@ -28,7 +28,7 @@ def spec(**kw) -> ExperimentSpec:
         name="FX +30",
         segment_ids=[1, 2],
         control_share=0.5,
-        variants=[Variant(name="A", share=0.5, overrides=[PriceOverride(fx_delta_bps=30)])],
+        variants=[Variant(name="A", share=0.5, changes=[PriceChange(field="fx", method="add", value=30)])],
         duration_days=DAYS,
         seed=3,
         prereg=PreRegistration(
@@ -112,7 +112,7 @@ def test_stored_readout_without_reasons_still_loads(readout):
 
 
 def test_identical_variant_still_reads_out(conn):  # Review Focus 2
-    s = spec(variants=[Variant(name="Same", share=0.5, overrides=[])], duration_days=7, segment_ids=[1])
+    s = spec(variants=[Variant(name="Same", share=0.5, changes=[])], duration_days=7, segment_ids=[1])
     r = build_readout(run_experiment(conn, s), s)
     assert r.variants[0].verdict in {"hold", "unclear"}
     assert r.by_segment == []  # one segment: no per-segment breakdown
@@ -132,8 +132,8 @@ def test_gp_is_cuped_on_raw_gp_without_winsorising(readout):  # D69: winsorising
 def test_variant_intervals_are_corrected_for_the_number_of_variants(conn):
     """Bonferroni across variants: with k variants each variant's intervals are at 1 − 0.05/k. Breakdowns stay 95%."""
     two = [
-        Variant(name="A", share=0.25, overrides=[PriceOverride(fx_delta_bps=30)]),
-        Variant(name="B", share=0.25, overrides=[PriceOverride(fx_delta_bps=-15)]),
+        Variant(name="A", share=0.25, changes=[PriceChange(field="fx", method="add", value=30)]),
+        Variant(name="B", share=0.25, changes=[PriceChange(field="fx", method="add", value=-15)]),
     ]
     s = spec(control_share=0.5, variants=two)
     r = build_readout(run_experiment(conn, s), s)
@@ -192,9 +192,9 @@ def test_active_days_count_days_before_churn(readout):
 @pytest.fixture(scope="module")
 def three(conn):
     variants = [
-        Variant(name="A", share=0.2, overrides=[PriceOverride(fx_delta_bps=-15)]),
-        Variant(name="B", share=0.2, overrides=[PriceOverride(fx_delta_bps=15)]),
-        Variant(name="C", share=0.2, overrides=[PriceOverride(fx_delta_bps=30)]),
+        Variant(name="A", share=0.2, changes=[PriceChange(field="fx", method="add", value=-15)]),
+        Variant(name="B", share=0.2, changes=[PriceChange(field="fx", method="add", value=15)]),
+        Variant(name="C", share=0.2, changes=[PriceChange(field="fx", method="add", value=30)]),
     ]
     s = spec(control_share=0.4, variants=variants)
     return build_readout(run_experiment(conn, s), s)

@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from app.db import connect
-from app.experiments.models import ExperimentSpec, PriceOverride, Variant
+from app.experiments.models import ExperimentSpec, PriceChange, Variant
 from app.experiments.runner import CURVE_GRID, TRUTH_DAYS, _true_curve, run_experiment
 from app.market.engine import Population
 from app.market.params import MarketParams
@@ -32,7 +32,7 @@ def spec(**kw) -> ExperimentSpec:
         name="FX +30",
         segment_ids=[1, 2],
         control_share=0.5,
-        variants=[Variant(name="A", share=0.5, overrides=[PriceOverride(fx_delta_bps=30)])],
+        variants=[Variant(name="A", share=0.5, changes=[PriceChange(field="fx", method="add", value=30)])],
         duration_days=DAYS,
         seed=3,
     )

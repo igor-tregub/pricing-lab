@@ -4,40 +4,73 @@ Drafts may be incomplete. The model only enforces structure; `validate_experimen
 before launch.
 """
 
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
+
+from app.pricing.corridors import CORRIDORS
 
 CONTROL = "control"
 
 
-class PriceOverride(BaseModel):
-    """A change to the default price. corridor_id=None means every targeted corridor (bulk).
+CORRIDOR_IDS = {c.id for c in CORRIDORS}
 
-    Per field, give one form only: an absolute value, a delta, or a percentage change (percent units: 3 = +3%).
-    """
+# The old saved shape (one override with up to six optional fields) and the change each field becomes.
+_OLD_FIELDS = (
+    ("fee_eur", "fee", "set"),
+    ("fee_delta_eur", "fee", "add"),
+    ("fee_delta_pct", "fee", "pct"),
+    ("fx_margin_bps", "fx", "set"),
+    ("fx_delta_bps", "fx", "add"),
+    ("fx_delta_pct", "fx", "pct"),
+)
 
-    corridor_id: str | None = None
-    fee_eur: float | None = None
-    fx_margin_bps: int | None = None
-    fee_delta_eur: float | None = None
-    fx_delta_bps: int | None = None
-    fee_delta_pct: float | None = None
-    fx_delta_pct: float | None = None
+
+class PriceChange(BaseModel):
+    """One rule of a variant's prices. Rules apply in list order: `set` replaces the price, `add` and `pct` build on
+    the price so far (pct in percent units: 3 = +3%). An empty `corridor_ids` means every targeted corridor."""
+
+    corridor_ids: list[str] = []
+    field: Literal["fee", "fx"]
+    method: Literal["set", "add", "pct"]
+    value: float
 
     @model_validator(mode="after")
-    def one_form_per_field(self) -> Self:
-        for forms in (("fee_eur", "fee_delta_eur", "fee_delta_pct"), ("fx_margin_bps", "fx_delta_bps", "fx_delta_pct")):
-            given = [f for f in forms if getattr(self, f) is not None]
-            if len(given) > 1:
-                raise ValueError(f"give one of {', '.join(forms)}, not {' and '.join(given)}")
+    def check(self) -> Self:
+        unknown = [c for c in self.corridor_ids if c not in CORRIDOR_IDS]
+        if unknown:
+            raise ValueError(f"unknown corridor {', '.join(unknown)}")
+        if len(set(self.corridor_ids)) != len(self.corridor_ids):
+            raise ValueError("a corridor is listed twice")
+        if self.field == "fx" and self.method != "pct" and not float(self.value).is_integer():
+            raise ValueError("an FX margin is a whole number of bps")
         return self
+
+
+def changes_from_overrides(overrides: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Read the old `overrides` shape: each override becomes its fee change, then its FX change, in the old order."""
+    out = []
+    for o in overrides:
+        cid = o.get("corridor_id")
+        for key, field, method in _OLD_FIELDS:
+            if o.get(key) is not None:
+                out.append({"corridor_ids": [cid] if cid else [], "field": field, "method": method, "value": o[key]})
+    return out
 
 
 class Variant(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     share: float = Field(gt=0, lt=1)
-    overrides: list[PriceOverride] = []
+    changes: list[PriceChange] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_old_overrides(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "overrides" in data:
+            if "changes" in data:
+                raise ValueError("give changes or the old overrides, not both")
+            data = {k: v for k, v in data.items() if k != "overrides"} | {"changes": changes_from_overrides(data["overrides"])}
+        return data
 
 
 class DecisionRule(BaseModel):

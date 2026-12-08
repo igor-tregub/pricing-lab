@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import type { Experiment, ExperimentSpec, PowerSuggestion, PriceRow, Segment } from '../api/types'
+import type { Experiment, ExperimentSpec, PowerSuggestion, PriceChange, PriceRow, Segment } from '../api/types'
 import ExperimentEdit from './ExperimentEdit'
 
 vi.mock('../api/client', async (importOriginal) => {
@@ -90,10 +90,10 @@ describe('ExperimentEdit', () => {
   it('prices only the corridors the chosen segments send on', async () => {
     setup([])
     const user = userEvent.setup()
-    expect(await screen.findByLabelText('A DE→RO fee')).toBeInTheDocument() // no segment yet: every corridor
+    expect(await screen.findByRole('row', { name: /^DE→RO/ })).toBeInTheDocument() // no segment yet: every corridor
     await user.click(await screen.findByRole('checkbox', { name: /^UK all/ }))
-    await waitFor(() => expect(screen.queryByLabelText('A DE→RO fee')).not.toBeInTheDocument())
-    expect(screen.getByLabelText('A UK→PL fee')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('row', { name: /^DE→RO/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('row', { name: /^UK→PL/ })).toBeInTheDocument()
     expect(screen.getByText(/1 corridor has no customers in these segments/)).toBeInTheDocument()
   })
 
@@ -103,35 +103,6 @@ describe('ExperimentEdit', () => {
     await user.click(await screen.findByRole('checkbox', { name: /^UK all/ }))
     await user.click(screen.getByRole('checkbox', { name: /^UK to PL/ }))
     expect(await screen.findByText('28,000 customers in the union, each counted once.')).toBeInTheDocument()
-  })
-
-  it('leaves price cells empty until typed, and shows the new price beside them', async () => {
-    setup([])
-    const user = userEvent.setup()
-    const fee = await screen.findByLabelText('A UK→PL fee')
-    expect(fee).toHaveValue('')
-    expect(fee).not.toHaveAttribute('placeholder')
-    await user.type(screen.getByLabelText('A bulk fee change'), '0.1')
-    expect(fee).toHaveValue('')
-    expect(screen.getAllByText('€1.09')[0]).toBeInTheDocument()
-  })
-
-  it('takes a bulk change as a percentage, and previews it rounded', async () => {
-    setup([])
-    const user = userEvent.setup()
-    await screen.findByLabelText('A UK→PL fee')
-    const fxUnit = screen.getByRole('radiogroup', { name: 'A bulk FX unit' })
-    expect(within(fxUnit).getByRole('radio', { name: 'bps' })).toBeChecked()
-    await user.type(screen.getByLabelText('A bulk FX change'), '5')
-    await user.click(within(fxUnit).getByRole('radio', { name: '%' }))
-    expect(screen.getByLabelText('A bulk FX change')).toHaveValue('') // switching clears the value
-
-    await user.type(screen.getByLabelText('A bulk FX change'), '10')
-    expect(screen.getByText('50 bps')).toBeInTheDocument() // 45 bps + 10% = 49.5, half up
-
-    await user.click(within(screen.getByRole('radiogroup', { name: 'A bulk fee unit' })).getByRole('radio', { name: '%' }))
-    await user.type(screen.getByLabelText('A bulk fee change'), '2.5')
-    expect(screen.getAllByText('€1.01')[0]).toBeInTheDocument() // €0.99 + 2.5% = 101.475 cents
   })
 
   it('shows no errors on a blank form', async () => {
@@ -180,16 +151,38 @@ describe('ExperimentEdit', () => {
     expect(screen.getByRole('button', { name: 'Run experiment' })).toBeEnabled()
   })
 
-  it('opens a saved % change with the % unit selected', async () => {
+  it('prices a variant with a change rule and previews the result', async () => {
+    setup([])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('checkbox', { name: /^UK all/ }))
+    await user.click(await screen.findByRole('button', { name: 'Add change to A' }))
+    await user.type(screen.getByLabelText('A rule 1 value'), '15') // a new rule: all corridors, FX margin, ± amount
+    expect(await screen.findByText('45 bps → 60 bps (+15 bps, +33.3%)')).toBeInTheDocument()
+  })
+
+  it('needs a value on every rule', async () => {
+    setup([])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Add change to A' }))
+    await user.click(screen.getByRole('button', { name: 'Run experiment' }))
+    expect(screen.getAllByText('A rule 1 needs a value.')[0]).toBeInTheDocument()
+  })
+
+  it('loads saved rules and saves them as changes', async () => {
+    const changes: PriceChange[] = [
+      { corridor_ids: [], field: 'fx', method: 'pct', value: 3 },
+      { corridor_ids: ['UK-PL'], field: 'fee', method: 'set', value: 1.29 },
+    ]
     const spec: ExperimentSpec = {
-      name: 'UK fee +10%', segment_ids: [1], eligible_share: 1, control_share: 0.5, duration_days: 28, seed: 42,
-      variants: [{ name: 'A', share: 0.5, overrides: [{ corridor_id: null, fee_delta_pct: 10 }] }],
-      prereg: { hypothesis: 'A ten per cent higher fee lifts GP.', primary_metric: 'gp_per_customer', guardrails: [], decision_rule: { mde_rel: 0.03, max_churn_increase_pp: 0.5, max_send_rate_drop_rel: 0.05 } },
+      name: 'UK FX +3%', segment_ids: [1], eligible_share: 1, control_share: 0.5, duration_days: 28, seed: 42,
+      variants: [{ name: 'A', share: 0.5, changes }],
+      prereg: { hypothesis: 'Three per cent more FX margin lifts GP.', primary_metric: 'gp_per_customer', guardrails: [], decision_rule: { mde_rel: 0.03, max_churn_increase_pp: 0.5, max_send_rate_drop_rel: 0.05 } },
     }
+    const exp = { experiment_id: 9, name: spec.name, status: 'draft', spec } as unknown as Experiment
     vi.mocked(api.get).mockImplementation(async (path: string) => {
       if (path === '/api/segments') return SEGMENTS
       if (path === '/api/prices') return PRICES
-      if (path === '/api/experiments/9') return { experiment_id: 9, name: spec.name, status: 'draft', spec } as unknown as Experiment
+      if (path === '/api/experiments/9') return exp
       throw new Error(`unexpected GET ${path}`)
     })
     vi.mocked(api.post).mockImplementation(async (path: string) => {
@@ -198,6 +191,7 @@ describe('ExperimentEdit', () => {
       if (path === '/api/segments/corridors') return CORRIDORS
       throw new Error(`unexpected POST ${path}`)
     })
+    vi.mocked(api.put).mockResolvedValue(exp)
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={['/experiments/9/edit']}>
@@ -207,18 +201,23 @@ describe('ExperimentEdit', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     )
-    expect(await screen.findByDisplayValue('UK fee +10%')).toBeInTheDocument()
-    expect(screen.getByLabelText('A bulk fee change')).toHaveValue('10')
-    expect(within(screen.getByRole('radiogroup', { name: 'A bulk fee unit' })).getByRole('radio', { name: '%' })).toBeChecked()
-    expect(within(screen.getByRole('radiogroup', { name: 'A bulk FX unit' })).getByRole('radio', { name: 'bps' })).toBeChecked()
-    expect(screen.getAllByText('€1.09')[0]).toBeInTheDocument() // €0.99 + 10% = 108.9 cents
+    expect(await screen.findByDisplayValue('UK FX +3%')).toBeInTheDocument()
+    expect(screen.getByLabelText('A rule 1 method')).toHaveValue('pct')
+    expect(screen.getByLabelText('A rule 1 value')).toHaveValue('3')
+    expect(screen.getByLabelText('A rule 2 scope')).toHaveValue('some')
+    expect(within(screen.getByRole('group', { name: 'A rule 2 corridors' })).getByLabelText('UK→PL')).toBeChecked()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith('/api/experiments/9', expect.objectContaining({ variants: [expect.objectContaining({ changes })] })),
+    )
   })
 
   it('runs an existing draft and lands on its readout, not back on the cached draft', async () => {
     // A copy made by Duplicate: a saved draft opened in the editor, then run within the cache's 30 s.
     const spec: ExperimentSpec = {
       name: 'Copy of UK test', segment_ids: [1], eligible_share: 1, control_share: 0.5, duration_days: 28, seed: 42,
-      variants: [{ name: 'A', share: 0.5, overrides: [{ corridor_id: null, fx_delta_bps: 5 }] }],
+      variants: [{ name: 'A', share: 0.5, changes: [{ corridor_ids: [], field: 'fx', method: 'add', value: 5 }] }],
       prereg: { hypothesis: 'Five more bps lifts GP per customer.', primary_metric: 'gp_per_customer', guardrails: ['churn'], decision_rule: { mde_rel: 0.03, max_churn_increase_pp: 0.5, max_send_rate_drop_rel: 0.05 } },
     }
     let ran = false

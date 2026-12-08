@@ -5,7 +5,7 @@ import math
 import duckdb
 import numpy as np
 
-from app.experiments.models import ExperimentSpec, Variant
+from app.experiments.models import ExperimentSpec, PriceChange, Variant
 from app.pricing.validation import PriceCell, ValidationIssue, validate_prices
 from app.segments import store as segment_store
 from app.segments.rules import Rule, member_ids
@@ -25,30 +25,74 @@ def apply_pct_fx(fx: int, pct: float) -> int:
     return math.floor(fx * (100 + pct) / 100 + 0.5)
 
 
+def covers(change: PriceChange, corridor_id: str) -> bool:
+    return not change.corridor_ids or corridor_id in change.corridor_ids
+
+
+def apply_change(fee: float, fx: int, change: PriceChange) -> tuple[float, int]:
+    """One rule applied to one corridor's price. The UI preview (lib/experiments.ts) mirrors this exactly."""
+    v = change.value
+    if change.field == "fee":
+        if change.method == "set":
+            return v, fx
+        if change.method == "add":
+            return round(fee + v, 2), fx
+        return apply_pct_fee(fee, v), fx
+    if change.method == "set":
+        return fee, int(v)
+    if change.method == "add":
+        return fee, fx + int(v)
+    return fee, apply_pct_fx(fx, v)
+
+
 def resolve_prices(variant: Variant, base: list[PriceCell], corridors: set[str]) -> list[PriceCell]:
-    """The full price table a variant charges: base prices with its overrides applied, in order, to the
-    targeted corridors only. Bulk overrides (corridor_id=None) hit every targeted corridor."""
+    """The full price table a variant charges: base prices with its changes applied, in list order, to the
+    targeted corridors each change covers."""
     out: list[PriceCell] = []
     for cell in base:
         fee, fx = cell.fee_eur, cell.fx_margin_bps
         if cell.corridor_id in corridors:
-            for o in variant.overrides:
-                if o.corridor_id not in (None, cell.corridor_id):
-                    continue
-                if o.fee_eur is not None:
-                    fee = o.fee_eur
-                if o.fee_delta_eur is not None:
-                    fee = round(fee + o.fee_delta_eur, 2)
-                if o.fee_delta_pct is not None:
-                    fee = apply_pct_fee(fee, o.fee_delta_pct)
-                if o.fx_margin_bps is not None:
-                    fx = o.fx_margin_bps
-                if o.fx_delta_bps is not None:
-                    fx = fx + o.fx_delta_bps
-                if o.fx_delta_pct is not None:
-                    fx = apply_pct_fx(fx, o.fx_delta_pct)
+            for change in variant.changes:
+                if covers(change, cell.corridor_id):
+                    fee, fx = apply_change(fee, fx, change)
         out.append(PriceCell(corridor_id=cell.corridor_id, fee_eur=fee, fx_margin_bps=fx))
     return out
+
+
+def corridor_label(corridor_id: str) -> str:
+    return corridor_id.replace("-", "→")
+
+
+def dead_change_issues(variant: Variant, corridors: set[str]) -> list[ValidationIssue]:
+    """Warnings for rules that change nothing: none of their corridors is targeted, their change is 0, or a later
+    new price on the same field covers every targeted corridor they do."""
+    issues = []
+    for j, change in enumerate(variant.changes):
+        field = f"variants.{variant.name}.changes.{j}"
+        prefix = f"{variant.name}: rule {j + 1} changes nothing"
+        covered = [c for c in sorted(corridors) if covers(change, c)]
+        if not covered:
+            issues.append(_issue(field, f"{prefix}: no eligible customers send on its corridors.", severity="warning"))
+            continue
+        if change.method != "set" and change.value == 0:
+            issues.append(_issue(field, f"{prefix}.", severity="warning"))
+            continue
+        replacing = {}
+        for c in covered:
+            k = next(
+                (k for k, later in enumerate(variant.changes[j + 1 :], start=j + 1)
+                 if later.field == change.field and later.method == "set" and covers(later, c)),
+                None,
+            )
+            if k is None:
+                break
+            replacing[c] = k
+        else:
+            ks = sorted(set(replacing.values()))
+            who = f"rule {ks[0] + 1} replaces" if len(ks) == 1 else f"rules {', '.join(str(k + 1) for k in ks)} replace"
+            where = ", ".join(corridor_label(c) for c in covered)
+            issues.append(_issue(field, f"{prefix}: {who} it on {where}.", severity="warning"))
+    return issues
 
 
 def base_prices(conn: duckdb.DuckDBPyConnection) -> list[PriceCell]:
@@ -117,16 +161,8 @@ def validate_experiment(conn: duckdb.DuckDBPyConnection, spec: ExperimentSpec) -
     base = base_prices(conn)
     base_by_id = {c.corridor_id: c for c in base}
     for v in spec.variants:
-        for o in v.overrides:
-            if o.corridor_id is not None and o.corridor_id not in corridors:
-                issues.append(
-                    _issue(
-                        f"variants.{v.name}",
-                        f"{v.name}: no eligible customers send on {o.corridor_id}, so this override has no effect.",
-                        corridor_id=o.corridor_id,
-                        severity="warning",
-                    )
-                )
+        if corridors:
+            issues.extend(dead_change_issues(v, corridors))
         resolved = [c for c in resolve_prices(v, base, corridors) if c.corridor_id in corridors]
         for i in validate_prices(resolved):
             issues.append(i.model_copy(update={"message": f"{v.name}: {i.message}"}))

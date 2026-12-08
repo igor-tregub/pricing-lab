@@ -15,6 +15,7 @@ import { Alert, Badge, Button, Card, ChapterLabel, Disclosure, PageHeader, Table
 import { CHAPTERS, SECTIONS, type SectionId } from '../content/experimentHelp'
 import {
   ciLevel,
+  bps,
   corridor,
   count,
   day,
@@ -336,21 +337,24 @@ export default function ExperimentReadout() {
     ? spec.prereg.guardrails.map((g) => (g === 'churn' ? `churn ≤ +${rule.max_churn_increase_pp} pp` : `send rate ≥ −${pct(rule.max_send_rate_drop_rel)}`)).join(', ')
     : 'none'
   const planLine = `MDE ${rule.mde_rel != null ? pct(rule.mde_rel) : '–'} · guardrails: ${guardrailText} · ${r.duration_days} days`
-  const priceSummary = (overrides: Experiment['spec']['variants'][number]['overrides']) =>
-    overrides.length === 0
+  const priceSummary = (changes: Experiment['spec']['variants'][number]['changes']) =>
+    changes.length === 0
       ? 'Same as control'
-      : overrides
-          .map((o) => {
-            const where = o.corridor_id ? corridor(o.corridor_id) : 'all corridors'
-            const parts = [
-              o.fee_eur != null && `fee ${money(o.fee_eur)}`,
-              o.fee_delta_eur != null && `fee ${signedMoney(o.fee_delta_eur)}`,
-              o.fee_delta_pct != null && `fee ${signedPct(o.fee_delta_pct / 100)}`,
-              o.fx_margin_bps != null && `FX ${o.fx_margin_bps} bps`,
-              o.fx_delta_bps != null && `FX ${signedBps(o.fx_delta_bps)}`,
-              o.fx_delta_pct != null && `FX ${signedPct(o.fx_delta_pct / 100)}`,
-            ].filter(Boolean)
-            return `${where}: ${parts.join(', ')}`
+      : changes
+          .map((c) => {
+            const where = c.corridor_ids.length ? c.corridor_ids.map(corridor).join(', ') : 'all corridors'
+            const what = c.field === 'fee' ? 'fee' : 'FX'
+            const amount =
+              c.method === 'pct'
+                ? signedPct(c.value / 100)
+                : c.field === 'fee'
+                  ? c.method === 'set'
+                    ? money(c.value)
+                    : signedMoney(c.value)
+                  : c.method === 'set'
+                    ? bps(c.value)
+                    : signedBps(c.value)
+            return `${where}: ${what} ${amount}`
           })
           .join('; ')
 
@@ -411,7 +415,7 @@ export default function ExperimentReadout() {
           {spec.variants.map((v) => (
             <div key={v.name}>
               <dt className="label">Variant {v.name}</dt>
-              <dd>{priceSummary(v.overrides)}</dd>
+              <dd>{priceSummary(v.changes)}</dd>
             </div>
           ))}
           <div>

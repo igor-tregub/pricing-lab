@@ -35,8 +35,8 @@ test('capture screens', async ({ page, request }) => {
           segment_ids: [uk],
           control_share: 0.4,
           variants: [
-            { name: 'A', share: 0.3, overrides: [{ fx_delta_bps: 15 }] },
-            { name: 'B', share: 0.3, overrides: [{ fx_delta_bps: -15 }] },
+            { name: 'A', share: 0.3, changes: [{ corridor_ids: [], field: 'fx', method: 'add', value: 15 }] },
+            { name: 'B', share: 0.3, changes: [{ corridor_ids: [], field: 'fx', method: 'add', value: -15 }] },
           ],
           duration_days: 28,
           prereg: {

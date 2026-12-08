@@ -1,3 +1,4 @@
+import json
 import shutil
 
 import pytest
@@ -37,7 +38,7 @@ def spec(**kw) -> dict:
         "name": "UK fee +€0.50",
         "segment_ids": [1],
         "control_share": 0.5,
-        "variants": [{"name": "A", "share": 0.5, "overrides": [{"fee_delta_eur": 0.5}]}],
+        "variants": [{"name": "A", "share": 0.5, "changes": [{"field": "fee", "method": "add", "value": 0.5}]}],
         "duration_days": 28,
         "seed": 4,
         "prereg": {
@@ -143,7 +144,7 @@ def test_duplicate_a_completed_experiment_as_an_editable_draft(client):
     original = client.get(f"/api/experiments/{eid}").json()["spec"]
     assert copy["spec"] == {**original, "name": "Copy of UK fee +€0.50"}  # same setup and seed: same split
     # The copy can be changed and run; the original stays frozen
-    changed = spec(name="UK fee +€0.30", variants=[{"name": "A", "share": 0.5, "overrides": [{"fee_delta_eur": 0.3}]}])
+    changed = spec(name="UK fee +€0.30", variants=[{"name": "A", "share": 0.5, "changes": [{"field": "fee", "method": "add", "value": 0.3}]}])
     assert client.put(f"/api/experiments/{copy['experiment_id']}", json=changed).status_code == 200
     assert client.post(f"/api/experiments/{copy['experiment_id']}/run").status_code == 200
     assert client.get(f"/api/experiments/{eid}").json()["spec"] == original
@@ -159,18 +160,33 @@ def test_duplicate_unknown_experiment_404(client):
     assert client.post("/api/experiments/999/duplicate").status_code == 404
 
 
-def test_bulk_percent_change_saves_reads_back_and_runs(client):
-    overrides = [{"corridor_id": None, "fee_delta_pct": 10.0, "fx_delta_pct": 3.0}]
-    r = client.post("/api/experiments", json=spec(variants=[{"name": "A", "share": 0.5, "overrides": overrides}]))
+def test_changes_save_read_back_and_run(client):
+    changes = [
+        {"corridor_ids": [], "field": "fx", "method": "pct", "value": 3.0},
+        {"corridor_ids": ["UK-PL", "UK-RO"], "field": "fee", "method": "set", "value": 1.29},
+    ]
+    r = client.post("/api/experiments", json=spec(variants=[{"name": "A", "share": 0.5, "changes": changes}]))
     assert r.status_code == 201, r.text
     eid = r.json()["experiment_id"]
-    got = client.get(f"/api/experiments/{eid}").json()["spec"]["variants"][0]["overrides"][0]
-    assert got["fee_delta_pct"] == 10.0 and got["fx_delta_pct"] == 3.0
+    assert client.get(f"/api/experiments/{eid}").json()["spec"]["variants"][0]["changes"] == changes
     run = client.post(f"/api/experiments/{eid}/run")
     assert run.status_code == 200, run.text
 
 
-def test_percent_and_amount_on_the_same_field_is_422(client):
-    overrides = [{"corridor_id": None, "fx_delta_bps": 5, "fx_delta_pct": 3.0}]
-    r = client.post("/api/experiments", json=spec(variants=[{"name": "A", "share": 0.5, "overrides": overrides}]))
+def test_an_old_shape_experiment_reads_and_duplicates_as_changes(client, db_path):
+    eid = client.post("/api/experiments", json=spec()).json()["experiment_id"]
+    old = spec(variants=[{"name": "A", "share": 0.5, "overrides": [{"corridor_id": None, "fx_delta_bps": 15}]}])
+    c = connect(db_path)
+    c.execute("update experiments set spec = ? where experiment_id = ?", [json.dumps(old), eid])
+    c.close()
+    expected = [{"corridor_ids": [], "field": "fx", "method": "add", "value": 15.0}]
+    assert client.get(f"/api/experiments/{eid}").json()["spec"]["variants"][0]["changes"] == expected
+    assert client.get("/api/experiments").json()[0]["variants"] == ["A"]
+    copy = client.post(f"/api/experiments/{eid}/duplicate").json()
+    assert copy["spec"]["variants"][0]["changes"] == expected
+
+
+def test_a_bad_change_is_422(client):
+    changes = [{"corridor_ids": [], "field": "fx", "method": "add", "value": 2.5}]
+    r = client.post("/api/experiments", json=spec(variants=[{"name": "A", "share": 0.5, "changes": changes}]))
     assert r.status_code == 422

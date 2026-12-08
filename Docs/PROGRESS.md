@@ -623,3 +623,19 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Deviations:** the editor test does not check the spec sent to `/api/experiments/validate`, because validation only runs once the whole form is valid; the % fields are covered by the `setBulk` unit tests and the backend round trip instead. `NumberCell` suffixes no longer wrap ("± €" broke onto two lines in a narrow window).
 - **Open issues:** none.
 - **Next:** none in the plan.
+
+## Task 38: Variant prices as a list of change rules (2026-12-08)
+
+- **Branch / PR:** `task-38-price-change-rules`, PR link added after opening
+- **Built:** a variant's prices are now an ordered list of rules (`PriceChange`: corridors or all, fee or FX, new price / ± amount / ± %, value), applied top to bottom. Specs saved with the old `overrides` are read as rules everywhere they leave the store, so old readouts and duplicates keep working with no migration. Rules that change nothing get a warning. The editor's price table is replaced by `PriceChangeList`: rule rows with move up/down and remove, and a read-only result table showing "€0.99 → €1.29 (+€0.30, +30.3%) · rule 3". The readout lists the rules. `PriceOverrideTable` and Task 37's `UnitToggle` are gone.
+- **Tests:** backend 328 passed (stored readouts and calibration unchanged); frontend 183 passed; build clean; lint shows only the two existing warnings; hero e2e test passes against the branch on port 8001.
+- **Browser check** (a copy of the real database on port 8001):
+  - the experiment list and experiment 8's readout read from old-shape specs;
+  - duplicating experiment 8 opened its six per-corridor FX prices as six rules;
+  - after replacing them with all FX +3%, UK→PL FX +5 bps and UK→PL, UK→RO fee €1.29, UK→PL showed €1.29 (rule 3) and 45 → 51 bps (rules 1, 2), and moving rule 2 up gave 52 bps;
+  - a zero rule showed "A: rule 4 changes nothing.";
+  - the experiment ran and the readout listed the rules in order.
+  - The setup screenshot was retaken.
+- **Deviations:** a new rule starts blank instead of 0, and the editor reports "A rule n needs a value." or "… needs at least one corridor." The corridor choice is a scope select (All / Chosen corridors) plus a checkbox list instead of a popover (D147).
+- **Open issues:** a just-added blank rule shows "needs a value" at once, because any price edit marks the variants section as touched.
+- **Next:** none in the plan.
