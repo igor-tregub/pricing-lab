@@ -442,6 +442,13 @@ export default function StyleGuide() {
             <MetricCI label="GP per customer: includes 0" estimate={est(0.08, -0.15, 0.31, 13.5)} unit="eur" higherIsBetter />
             <MetricCI label="Transfers per 30 days: down" estimate={est(-0.12, -0.18, -0.06, 1.6)} unit="count" higherIsBetter />
             <MetricCI label="Churn rate: up (bad)" estimate={est(0.011, 0.004, 0.018, 0.08)} unit="rate" higherIsBetter={false} />
+            <MetricCI
+              label="Transfers: guardrail not yet shown"
+              estimate={est(-0.03, -0.1, 0.03, 1.7)}
+              unit="count"
+              higherIsBetter
+              guardrail={{ limit: -0.05, unit: 'pct' }}
+            />
           </div>
         </Card>
         <Card title="Tabs" actions={<Button size="sm">Card action</Button>} className="col-span-2">

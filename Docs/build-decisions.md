@@ -913,3 +913,12 @@ The Venn circles are sized by segment, with overlaps to scale where the geometry
 - If wrong: an optimiser over all seven regions (as in venn.js) would get closer for three segments; the layout is one function in `lib/venn.ts`.
 - Decided by: owner (to scale; counts that don't fit outside), Claude (method, leader rules, captions).
 
+## [Task 34: Relative intervals and guardrail checks on the evidence rows](superpowers/plans/2026-12-03-pricing-prototype.md#task-34-relative-intervals-and-guardrail-checks-on-the-evidence-rows) · PR_LINK
+
+Each evidence row shows the interval in % too, and a guardrail row says where its worst end falls against the limit.
+
+**D140. Every evidence row gives its interval in its own units and in %; a row for a pre-registered guardrail adds one line comparing the interval's worst end with the limit, in the unit the verdict checks (send rate in %, churn in points). No limit marker is drawn on the bar.**
+- Why: the verdict's sentence quoted the relative lower bound (−5.8%), which no row showed. A marker on the bar would need the relative limit turned back into transfers through the control's mean, which isn't exact; the line states the check the verdict makes.
+- If wrong: none; the line is one component.
+- Decided by: owner (show the % interval), Claude (guardrail line instead of a marker).
+

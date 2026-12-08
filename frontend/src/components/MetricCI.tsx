@@ -1,5 +1,5 @@
 import type { Estimate } from '../api/types'
-import { ciLevel, effect, interval, numInterval, pp, ppInterval, signedNumber, signedPct } from '../lib/format'
+import { ciLevel, effect, interval, numInterval, pctInterval, pp, ppInterval, signedNumber, signedPct } from '../lib/format'
 
 /** eur: money per customer; rate: a share (shown in points); count: a plain number per customer. */
 export type MetricUnit = 'eur' | 'rate' | 'count'
@@ -10,6 +10,25 @@ export interface MetricCIProps {
   unit: MetricUnit
   /** Which direction is good for the business. Churn: false. */
   higherIsBetter: boolean
+  /**
+   * A pre-registered guardrail on this metric: the worst change allowed, in the unit it was set in. Send rate:
+   * relative (`pct`, e.g. −0.05); churn: in points (`pp`, e.g. +0.005). The row says where the interval's worst end
+   * falls against it, which is what the verdict checks.
+   */
+  guardrail?: { limit: number; unit: 'pct' | 'pp' }
+}
+
+function GuardrailLine({ e, higherIsBetter, guardrail }: { e: Estimate; higherIsBetter: boolean; guardrail: NonNullable<MetricCIProps['guardrail']> }) {
+  const rel = guardrail.unit === 'pct'
+  const worst = higherIsBetter ? (rel ? e.rel_ci_low : e.ci_low) : rel ? e.rel_ci_high : e.ci_high
+  if (!Number.isFinite(worst)) return null
+  const past = higherIsBetter ? worst < guardrail.limit : worst > guardrail.limit
+  const show = (x: number) => (rel ? signedPct(x) : pp(x))
+  return (
+    <span className={`text-small font-medium ${past ? 'text-verdict-unclear' : 'text-verdict-scale'}`}>
+      Guardrail: no worse than {show(guardrail.limit)} · CI reaches {show(worst)}, {past ? 'past the limit' : 'within the limit'}
+    </span>
+  )
 }
 
 function point(e: Estimate, unit: MetricUnit): string {
@@ -25,11 +44,11 @@ function range(e: Estimate, unit: MetricUnit): string {
 }
 
 /**
- * One metric's effect, variant minus control: point estimate, CI bar around a zero line, and the
- * relative change. Coloured by the interval, not the point: green only when the whole CI is on the good side
+ * One metric's effect, variant minus control: point estimate, CI bar around a zero line, the interval in the
+ * metric's own units and in %, and, for a pre-registered guardrail, where its worst end falls against the limit. Coloured by the interval, not the point: green only when the whole CI is on the good side
  * of 0, red when it is wholly on the bad side, ink when it spans 0.
  */
-export function MetricCI({ label, estimate: e, unit, higherIsBetter }: MetricCIProps) {
+export function MetricCI({ label, estimate: e, unit, higherIsBetter, guardrail }: MetricCIProps) {
   const spansZero = e.ci_low <= 0 && e.ci_high >= 0
   const good = higherIsBetter ? e.ci_low > 0 : e.ci_high < 0
   const tone = spansZero ? 'ink' : good ? 'good' : 'bad'
@@ -59,8 +78,15 @@ export function MetricCI({ label, estimate: e, unit, higherIsBetter }: MetricCIP
         <span className={`text-body font-semibold ${text}`}>{point(e, unit)}</span>
         <span className="text-small text-ink-muted">
           {ciLevel(e.level)} <span className="whitespace-nowrap">{range(e, unit)}</span>
+          {Number.isFinite(e.rel_ci_low) && Number.isFinite(e.rel_ci_high) && (
+            <>
+              {' · '}
+              <span className="whitespace-nowrap">{pctInterval(e.rel_ci_low, e.rel_ci_high)}</span>
+            </>
+          )}
           {spansZero && ' · includes 0'}
         </span>
+        {guardrail && <GuardrailLine e={e} higherIsBetter={higherIsBetter} guardrail={guardrail} />}
       </div>
     </div>
   )

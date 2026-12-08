@@ -1389,6 +1389,27 @@ The owner asked for the Venn circles to be sized by segment. The equal circles o
 - [x] **Step 4:** Implement the layout, then the component.
 - [x] **Step 5:** Run `make test`, `npm run build` and the hero e2e test; check 2 and 3 segments in the browser; retake the segments screenshot. Commit with `feat(segments): Venn diagram to scale`.
 
+## The interval the verdict checks, on the evidence rows (Task 34)
+
+The owner's readout said "transfers can't yet be shown to fall by less than 5.0% (their CI reaches −5.8%)", but −5.8% appeared nowhere else: the evidence rows gave the interval in the metric's own units only, while guardrails are judged on the relative interval (send rate) or in points (churn).
+
+### Task 34: Relative intervals and guardrail checks on the evidence rows
+
+**Files:**
+- Modify: `frontend/src/components/MetricCI.tsx` (`guardrail` prop), `frontend/src/pages/ExperimentReadout.tsx`, `frontend/src/pages/StyleGuide.tsx`
+- Test: `frontend/src/components/MetricCI.test.tsx`, `frontend/src/pages/ExperimentReadout.test.tsx`
+- Retake: `Docs/screenshots/experiment-readout.jpg` (`SCREENS=experiment-readout`)
+
+**Interfaces:**
+- Produces: `MetricCI` prop `guardrail?: { limit, unit: 'pct' | 'pp' }`.
+- UI: every evidence row shows the interval in its own units and in %, e.g. "95% CI [−0.10, +0.03] · [−5.8%, +2.1%]". A row for a pre-registered guardrail adds "Guardrail: no worse than −5.0% · CI reaches −5.8%, past the limit" (or "within the limit"), from the same end of the interval the verdict uses.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-34-relative-ci`.
+- [x] **Step 2:** Write failing tests: the % interval beside the absolute one; a relative guardrail and one in points checked against the interval's worst end, past and within; no line without a guardrail; on the readout, a line only for pre-registered guardrails.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement in `MetricCI`, then pass each guardrail from the readout; add an example to the style guide.
+- [x] **Step 5:** Run `make test`, `npm run build` and the hero e2e test; check experiment 5's readout in the browser; retake the readout screenshot. Commit with `feat(experiments): show the % interval and the guardrail check on each evidence row`.
+
 ---
 
 ## Self-review notes
