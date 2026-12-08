@@ -4,8 +4,8 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api/client'
-import type { Estimate, Experiment, GpCurve, MetricKey, PriceResponse, Readout, Segment, TrustChecks } from '../api/types'
-import { MetricCI, type MetricUnit } from '../components/MetricCI'
+import type { DecisionRule, Estimate, Experiment, GpCurve, Guardrail, MetricKey, PriceResponse, Readout, Segment, TrustChecks } from '../api/types'
+import { MetricCI, type MetricCIProps, type MetricUnit } from '../components/MetricCI'
 import { AnnualImpactSection } from '../components/AnnualImpactSection'
 import { ReadoutSummary } from '../components/ReadoutSummary'
 import { SectionHelp } from '../components/SectionHelp'
@@ -39,6 +39,13 @@ const METRICS: { key: MetricKey; label: string; unit: MetricUnit; higherIsBetter
   { key: 'volume_per_customer', label: 'Volume per customer', unit: 'eur', higherIsBetter: true },
   { key: 'revenue_per_customer', label: 'Revenue per customer', unit: 'eur', higherIsBetter: true },
 ]
+
+/** The pre-registered limit on a metric, in the unit the decision rule checks it in; none if it isn't a guardrail. */
+function guardrailFor(key: MetricKey, guardrails: Guardrail[], rule: DecisionRule): MetricCIProps['guardrail'] {
+  if (key === 'send_rate' && guardrails.includes('send_rate')) return { limit: -rule.max_send_rate_drop_rel, unit: 'pct' }
+  if (key === 'churn_rate' && guardrails.includes('churn')) return { limit: rule.max_churn_increase_pp / 100, unit: 'pp' }
+  return undefined
+}
 
 function armColor(arm: string): string {
   return ARM_COLORS[arm as keyof typeof ARM_COLORS] ?? COLORS.inkSubtle
@@ -415,7 +422,14 @@ export default function ExperimentReadout() {
         >
           <div>
             {METRICS.map((m) => (
-              <MetricCI key={m.key} label={m.label} estimate={v.metrics[m.key]} unit={m.unit} higherIsBetter={m.higherIsBetter} />
+              <MetricCI
+                key={m.key}
+                label={m.label}
+                estimate={v.metrics[m.key]}
+                unit={m.unit}
+                higherIsBetter={m.higherIsBetter}
+                guardrail={guardrailFor(m.key, spec.prereg.guardrails, rule)}
+              />
             ))}
           </div>
         </Card>

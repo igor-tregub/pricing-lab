@@ -583,3 +583,13 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Open issues:** with three segments the drawn triple and single regions are approximate.
 - **Next:** none in the plan.
 
+## Task 34: Relative intervals and guardrail checks on the evidence rows (2026-12-08)
+
+- **Branch / PR:** `task-34-relative-ci`, https://github.com/igor-tregub/pricing-lab/pull/20
+- **Built:** `MetricCI` shows each interval in % beside the absolute one, and for a pre-registered guardrail a line with the limit, where the interval's worst end falls and whether that is within or past the limit. The readout passes each guardrail; the style guide has an example.
+- **Tests:** frontend 151 passed (5 new); backend unchanged; build clean; no new lint warnings; `make e2e` hero test passes against a fresh app.
+- **Browser check:** experiment 5 (High-margin corridors, FX +3%) shows "95% CI [−0.10, +0.03] · [−5.8%, +2.1%]" on transfers with "Guardrail: no worse than −5.0% · CI reaches −5.8%, past the limit", and churn "within the limit" at +1.0 pp. The readout screenshot was retaken.
+- **Deviations:** not a plan task; added as Task 34 (D140). The readout test was written after the component change, so it confirms the wiring rather than failing first.
+- **Open issues:** none.
+- **Next:** none in the plan.
+

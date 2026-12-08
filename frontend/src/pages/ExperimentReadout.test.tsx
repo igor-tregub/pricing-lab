@@ -209,6 +209,14 @@ describe('ExperimentReadout 12-month impact', () => {
     withB = false
   })
 
+  it('checks each pre-registered guardrail on its evidence row, and only those', async () => {
+    setup(TRUST) // guardrails: churn only
+    const card = await screen.findByRole('region', { name: /Variant A vs control/ })
+    const lines = within(card).getAllByText(/^Guardrail:/)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toHaveTextContent(/^Guardrail: no worse than \+0\.5 pp · CI reaches/)
+  })
+
   it('leaves the evidence card with the metric rows only', async () => {
     setup(TRUST, ANNUAL)
     const card = await screen.findByRole('region', { name: /Variant A vs control/ })
