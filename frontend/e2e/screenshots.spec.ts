@@ -68,6 +68,10 @@ test('capture screens', async ({ page, request }) => {
   await shot('/experiments/new', 'experiment-setup', () => expect(page.getByText('1. Name and who is in it')).toBeVisible())
   await shot(`/experiments/${exp.experiment_id}`, 'experiment-readout', () => expect(page.getByRole('region', { name: 'Result' })).toBeVisible(), true)
   await shot('/clustering', 'clustering', async () => {
+    // Nothing is selected on load; tick every attribute so the screenshot shows a run on all of them.
+    const boxes = page.getByRole('group', { name: 'Attributes' }).getByRole('checkbox')
+    await expect(boxes.first()).toBeVisible()
+    for (const box of await boxes.all()) await box.check()
     await page.getByRole('button', { name: 'Show elbow chart' }).click()
     await expect(page.getByRole('img', { name: /Elbow chart/ })).toBeVisible({ timeout: 120_000 })
     await page.getByLabel('Number of clusters (k)').selectOption('4')

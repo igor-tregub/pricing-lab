@@ -290,7 +290,6 @@ export default function StyleGuide() {
               { title: 'Behaviour', options: [{ value: 'amount', label: 'Average amount (€)' }, { value: 'freq', label: 'Transfers per month' }] },
               { title: 'Demographics', options: [{ value: 'age', label: 'Age' }, { value: 'gender', label: 'Gender' }] },
             ]}
-            presets={[{ label: 'Behaviour only', values: ['amount', 'freq'] }]}
             value={checked}
             onChange={setChecked}
             hint={`${checked.length} selected.`}

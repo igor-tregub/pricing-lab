@@ -1,4 +1,3 @@
-import { Button } from './Button'
 import { Checkbox } from './Checkbox'
 
 export interface CheckboxOption {
@@ -11,34 +10,24 @@ export interface CheckboxGroupProps {
   groups: { title: string; options: CheckboxOption[] }[]
   value: string[]
   onChange: (value: string[]) => void
-  /** Quick selections shown as small buttons after "All". */
-  presets?: { label: string; values: string[] }[]
   /** Shown under the groups, e.g. why nothing can run. */
   hint?: string
 }
 
-/** A multi-select as grouped checkboxes, with "All" and optional preset buttons. Order follows the groups. */
-export function CheckboxGroup({ label, groups, value, onChange, presets = [], hint }: CheckboxGroupProps) {
+/** A multi-select as grouped checkboxes, with no shortcut buttons: each option is a deliberate choice. Order follows the groups. */
+export function CheckboxGroup({ label, groups, value, onChange, hint }: CheckboxGroupProps) {
   const order = groups.flatMap((g) => g.options.map((o) => o.value))
-  const set = (values: string[]) => onChange(order.filter((v) => values.includes(v)))
-  const toggle = (v: string) => set(value.includes(v) ? value.filter((x) => x !== v) : [...value, v])
+  const toggle = (v: string) => {
+    const next = value.includes(v) ? value.filter((x) => x !== v) : [...value, v]
+    onChange(order.filter((x) => next.includes(x)))
+  }
 
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="sr-only">{label}</legend>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-control font-semibold text-ink-muted" aria-hidden="true">
-          {label}
-        </span>
-        <Button type="button" variant="ghost" size="sm" onClick={() => set(order)}>
-          All
-        </Button>
-        {presets.map((p) => (
-          <Button key={p.label} type="button" variant="ghost" size="sm" onClick={() => set(p.values)}>
-            {p.label}
-          </Button>
-        ))}
-      </div>
+      <span className="text-control font-semibold text-ink-muted" aria-hidden="true">
+        {label}
+      </span>
       <div className="flex flex-wrap gap-x-10 gap-y-3">
         {groups.map((g) => (
           <fieldset key={g.title} className="flex flex-col gap-2">

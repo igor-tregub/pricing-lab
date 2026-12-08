@@ -65,24 +65,39 @@ describe('Clustering', () => {
     return userEvent.setup()
   }
 
+  async function tickAll(user: ReturnType<typeof userEvent.setup>) {
+    for (const name of ['Average amount (€)', 'Transfers per month', 'Gender']) await user.click(await screen.findByLabelText(name))
+  }
+
+  it('starts with no attribute selected and nothing to run', async () => {
+    renderPage()
+    for (const name of ['Average amount (€)', 'Transfers per month', 'Gender']) expect(await screen.findByLabelText(name)).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Run clustering' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Show elbow chart' })).toBeDisabled()
+    expect(screen.getByText('Select at least one attribute.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Behaviour only' })).not.toBeInTheDocument()
+  })
+
   it('computes the elbow only on request, for the selected attributes', async () => {
     const user = renderPage()
     const button = await screen.findByRole('button', { name: 'Show elbow chart' })
-    expect(await screen.findByLabelText('Gender')).toBeChecked()
     expect(api.post).not.toHaveBeenCalled()
 
-    await user.click(screen.getByRole('button', { name: 'Behaviour only' }))
+    await user.click(await screen.findByLabelText('Gender'))
+    expect(button).toBeEnabled()
     await user.click(button)
-    expect(api.post).toHaveBeenCalledWith('/api/clustering/elbow', { attributes: ['avg_amount_eur', 'freq_per_month'] })
+    expect(api.post).toHaveBeenCalledWith('/api/clustering/elbow', { attributes: ['gender'] })
     expect(await screen.findByRole('img', { name: /elbow chart/i })).toBeInTheDocument()
 
-    await user.click(screen.getByLabelText('Gender'))
+    await user.click(screen.getByLabelText('Transfers per month'))
     expect(screen.queryByRole('img', { name: /elbow chart/i })).not.toBeInTheDocument()
   })
 
   it('runs on the selected attributes, names the algorithm and clears when the selection changes', async () => {
     const user = renderPage()
-    await user.click(await screen.findByRole('button', { name: 'Run clustering' }))
+    await tickAll(user)
+    await user.click(screen.getByRole('button', { name: 'Run clustering' }))
     expect(api.post).toHaveBeenCalledWith('/api/clustering/run', { k: 4, attributes: ALL })
     expect(await screen.findByText(/k-prototypes on 3 attributes/)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Cluster 1' })).toBeInTheDocument()
@@ -91,16 +106,18 @@ describe('Clustering', () => {
     expect(screen.queryByRole('region', { name: 'Cluster 1' })).not.toBeInTheDocument()
   })
 
-  it('needs at least one attribute', async () => {
+  it('needs at least one attribute again after unticking them all', async () => {
     const user = renderPage()
-    for (const name of ['Average amount (€)', 'Transfers per month', 'Gender']) await user.click(await screen.findByLabelText(name))
+    await tickAll(user)
+    expect(screen.getByRole('button', { name: 'Run clustering' })).toBeEnabled()
+    await tickAll(user)
     expect(screen.getByRole('button', { name: 'Run clustering' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Show elbow chart' })).toBeDisabled()
     expect(screen.getByText('Select at least one attribute.')).toBeInTheDocument()
   })
 
   it('shows precision on each card and saves the cluster as a segment', async () => {
     const user = renderPage()
+    await tickAll(user)
     await user.selectOptions(await screen.findByLabelText('Number of clusters (k)'), '2')
     await user.click(screen.getByRole('button', { name: 'Run clustering' }))
 
