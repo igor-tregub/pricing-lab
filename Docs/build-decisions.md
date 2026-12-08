@@ -953,3 +953,22 @@ A variant's bulk price change can be given per field as an amount (€ or bps) o
 - Why: the owner chose the bulk row only and one switch per field. Restricting the API to the bulk override would add a rule nothing needs. Clearing on switch stops "5" silently changing meaning from 5 bps to 5%.
 - If wrong: corridor rows could get the switch later with no backend change.
 - Decided by: owner (bulk row, per-field switch, default unit, clear on switch), Claude (API accepts it on any override).
+
+## [Task 38: Variant prices as a list of change rules](superpowers/plans/2026-12-03-pricing-prototype.md#task-38-variant-prices-as-a-list-of-change-rules) · [PR #24](https://github.com/igor-tregub/pricing-lab/pull/24)
+
+A variant's prices become an ordered list of change rules over a read-only result table.
+
+**D145. A variant's prices are saved as `changes`, an ordered list of `{corridor_ids, field, method, value}` (empty `corridor_ids` = all targeted corridors). Specs saved with the old `overrides` are converted when read, in the model, so the store, the API and duplicates only ever hand out `changes`. Stored readouts are never touched.**
+- Why: the owner chose one field per rule and a shape that matches the screen. Converting on read keeps every completed experiment working without a database migration, and keeps its prices identical: the old order (bulk first, then corridor) becomes the rule order.
+- If wrong: a migration could rewrite stored specs once; the converter would then be removed.
+- Decided by: owner (list of corridors, one field per rule, new shape), Claude (convert in the model's before-validator; fee before FX within one old override).
+
+**D146. Rules apply in list order: a new price replaces, ± amount and ± % build on the price so far. A rule gets a non-blocking warning when none of its corridors is targeted, its change is 0, or later new prices on the same field cover every targeted corridor it does.**
+- Why: the owner chose list order with reordering, and a warning for rules that do nothing. The result table names the rules behind each price (those since the last new price), so the order is visible.
+- If wrong: "specific wins" would need a sort before applying; the warnings would need to follow it.
+- Decided by: owner (list order, warn), Claude (the three warning cases and their wording).
+
+**D147. In the editor, a new rule starts as all corridors · FX margin · ± amount with a blank value, and the corridor choice is a scope select (All / Chosen corridors) with a checkbox list. Task 37's `UnitToggle` is removed, as nothing uses it.**
+- Why: a blank value can't pass as a silent 0 (the editor asks for one), and the scope select plus checkboxes reuses existing components instead of a new popover pattern.
+- If wrong: a popover multi-select would be a new `components/ui` pattern; the rule row would swap its checkbox list for it.
+- Decided by: Claude.

@@ -21,7 +21,8 @@ test('segment → experiment → readout', async ({ page }) => {
   await page.goto('/experiments/new')
   await page.getByLabel('Name', { exact: true }).fill(`UK FX +15 bps ${tag}`)
   await page.getByLabel(segment).check()
-  await page.getByLabel('A bulk FX change').fill('15')
+  await page.getByRole('button', { name: 'Add change to A' }).click() // a new rule: all corridors, FX margin, ± amount
+  await page.getByLabel('A rule 1 value').fill('15')
   await page.getByLabel('Hypothesis').fill('A 15 bps higher FX margin in the UK raises GP per customer without hurting send rate.')
   await page.getByLabel('Minimum detectable effect').fill('3')
   await page.getByLabel('Duration', { exact: true }).selectOption('28')

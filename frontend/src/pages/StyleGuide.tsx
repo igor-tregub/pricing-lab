@@ -44,7 +44,6 @@ import {
   TextArea,
   Th,
   Tr,
-  UnitToggle,
 } from '../components/ui'
 
 /** Tailwind needs literal class names, so each swatch names its class and value. */
@@ -146,7 +145,6 @@ export default function StyleGuide() {
   const [tab, setTab] = useState('readout')
   const [checked, setChecked] = useState(['amount', 'freq', 'age', 'gender'])
   const [box, setBox] = useState(true)
-  const [unit, setUnit] = useState('pct')
 
   return (
     <div className="flex max-w-6xl flex-col gap-6">
@@ -283,14 +281,6 @@ export default function StyleGuide() {
             <NumberCell label="Example FX changed" suffix="bps" defaultValue="60" changed />
             <NumberCell label="Example invalid" suffix="bps" defaultValue="10" invalid />
           </div>
-        </Card>
-
-        <Card title="UnitToggle (the unit of a number beside it)">
-          <div className="flex items-center gap-2">
-            <UnitToggle label="Example unit" options={[{ value: 'eur', label: '€' }, { value: 'pct', label: '%' }]} value={unit} onChange={setUnit} />
-            <NumberCell label="Example change" suffix={unit === 'pct' ? '± %' : '± €'} defaultValue="10" changed />
-          </div>
-          <p className="text-small text-ink-muted">Switching the unit clears the number, so it is never silently re-read.</p>
         </Card>
 
         <Card title="CheckboxGroup (multi-select)">

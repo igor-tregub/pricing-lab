@@ -15,11 +15,11 @@ from app.experiments.calibration import (
     run_scenario,
     write_report,
 )
-from app.experiments.models import PriceOverride, Variant
+from app.experiments.models import PriceChange, Variant
 from app.experiments.power import n_per_arm, power_at
 
 AA = Scenario(name="A/A", variant=Variant(name="B", share=0.5), duration_days=14, mde_rel=0.03)
-UP = Scenario(name="Increase", variant=Variant(name="B", share=0.5, overrides=[PriceOverride(fx_delta_bps=15)]), duration_days=14, mde_rel=0.03)
+UP = Scenario(name="Increase", variant=Variant(name="B", share=0.5, changes=[PriceChange(field="fx", method="add", value=15)]), duration_days=14, mde_rel=0.03)
 
 
 def test_power_at_inverts_n_per_arm():

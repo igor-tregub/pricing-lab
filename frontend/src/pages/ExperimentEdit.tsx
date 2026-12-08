@@ -8,14 +8,14 @@ import type {
   ExperimentSpec,
   Guardrail,
   PowerSuggestion,
-  PriceOverride,
   PriceRow,
   Segment,
   ValidationIssue,
 } from '../api/types'
 import { CORRIDOR_IDS } from '../api/types'
-import { PriceOverrideTable } from '../components/PriceOverrideTable'
+import { PriceChangeList } from '../components/PriceChangeList'
 import { Alert, Button, Card, Checkbox, EmptyState, Field, PageHeader, Select, TextArea } from '../components/ui'
+import { draftsOf, ruleOf, type DraftChange } from '../lib/experiments'
 import { count, pct, wholePct } from '../lib/format'
 import { useDebounced } from '../lib/useDebounced'
 
@@ -32,7 +32,7 @@ interface Form {
   segmentIds: number[]
   eligiblePct: string
   controlPct: string
-  variants: { name: string; sharePct: string; overrides: PriceOverride[] }[]
+  variants: { name: string; sharePct: string; changes: DraftChange[] }[]
   hypothesis: string
   guardrails: Guardrail[]
   mdePct: string
@@ -48,7 +48,7 @@ const NEW_FORM: Form = {
   segmentIds: [],
   eligiblePct: '100',
   controlPct: '50',
-  variants: [{ name: 'A', sharePct: '50', overrides: [] }],
+  variants: [{ name: 'A', sharePct: '50', changes: [] }],
   hypothesis: '',
   guardrails: ['send_rate', 'churn'],
   mdePct: '',
@@ -66,7 +66,7 @@ function fromSpec(s: ExperimentSpec): Form {
     segmentIds: s.segment_ids,
     eligiblePct: p(s.eligible_share),
     controlPct: p(s.control_share),
-    variants: s.variants.map((v) => ({ name: v.name, sharePct: p(v.share), overrides: v.overrides })),
+    variants: s.variants.map((v) => ({ name: v.name, sharePct: p(v.share), changes: draftsOf(v.changes) })),
     hypothesis: s.prereg.hypothesis,
     guardrails: s.prereg.guardrails,
     mdePct: r.mde_rel == null ? '' : p(r.mde_rel),
@@ -101,7 +101,14 @@ function toSpec(f: Form, duration: number): { spec: ExperimentSpec | null; probl
   const variants = f.variants.map((v, i) => ({
     name: v.name,
     share: share(v.sharePct, `variants.${i}.share`, `${v.name} share`),
-    overrides: v.overrides,
+    changes: v.changes.flatMap((d, j) => {
+      const rule = ruleOf(d)
+      if (!rule) {
+        const what = d.value === null ? 'needs a value' : 'needs at least one corridor'
+        issue(`variants.${v.name}.changes.${j}`, `${v.name} rule ${j + 1} ${what}.`)
+      }
+      return rule ? [rule] : []
+    }),
   }))
   const mde = num(f.mdePct)
   const churn = num(f.churnPp)
@@ -272,6 +279,13 @@ export default function ExperimentEdit() {
   const visibleIssues = issues.filter(shown)
   const errorCount = issues.filter((i) => i.severity !== 'warning').length
   const errorFor = (field: string) => visibleIssues.find((i) => i.field === field && i.severity !== 'warning')?.message
+  /** Messages for one variant's rules, by 0-based rule index (field `variants.<name>.changes.<j>`). */
+  const ruleMessages = (name: string): Record<number, string> => {
+    const out: Record<number, string> = {}
+    const prefix = `variants.${name}.changes.`
+    for (const i of visibleIssues) if (i.field.startsWith(prefix)) out[Number(i.field.slice(prefix.length))] ??= i.message
+    return out
+  }
 
   // --- Save and run ---
   const save = async (): Promise<number> => {
@@ -449,7 +463,7 @@ export default function ExperimentEdit() {
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => set({ variants: [...form.variants, { name: VARIANT_NAMES[form.variants.length], sharePct: '0', overrides: [] }] })}
+              onClick={() => set({ variants: [...form.variants, { name: VARIANT_NAMES[form.variants.length], sharePct: '0', changes: [] }] })}
             >
               <Plus size={16} aria-hidden="true" /> Add variant
             </Button>
@@ -465,21 +479,23 @@ export default function ExperimentEdit() {
       {/* 3. Variant prices */}
       <Card title="3. Variant prices">
         <p className="text-control text-ink-muted">
-          Change every corridor at once in the first row, or type a corridor's own price. Blank cells keep the default.
+          Each variant's prices are a list of changes, applied top to bottom: a new price replaces the price so far, ± amount
+          and ± % build on it. The table shows what each corridor will charge and which changes set it.
           {hidden > 0 &&
             ` ${hidden} ${hidden === 1 ? 'corridor has' : 'corridors have'} no customers in these segments and ${hidden === 1 ? 'is' : 'are'} not shown.`}
         </p>
         {form.variants.map((v, i) => (
           <div key={v.name} className="flex flex-col gap-2">
             <h3 className="text-body font-semibold">Variant {v.name}</h3>
-            <PriceOverrideTable
+            <PriceChangeList
               name={v.name}
               base={prices.data ?? []}
               targetedCorridors={targeted}
-              value={v.overrides}
-              onChange={(overrides) => {
+              value={v.changes}
+              warnings={ruleMessages(v.name)}
+              onChange={(changes) => {
                 touch('variants')
-                setVariant(i, { overrides })
+                setVariant(i, { changes })
               }}
             />
           </div>

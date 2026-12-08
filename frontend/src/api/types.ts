@@ -127,21 +127,21 @@ export interface Overlap {
 
 export type Guardrail = 'send_rate' | 'churn'
 
-export interface PriceOverride {
-  corridor_id: string | null // null = every targeted corridor (bulk)
-  fee_eur?: number | null
-  fx_margin_bps?: number | null
-  fee_delta_eur?: number | null
-  fx_delta_bps?: number | null
-  /** Percentage changes in percent units (3 = +3%); fee rounds half up to the cent, FX to a whole bps. */
-  fee_delta_pct?: number | null
-  fx_delta_pct?: number | null
+/**
+ * One rule of a variant's prices. Rules apply in list order: `set` replaces the price, `add` and `pct` build on the
+ * price so far (pct in percent units: 3 = +3%). An empty `corridor_ids` means every targeted corridor.
+ */
+export interface PriceChange {
+  corridor_ids: string[]
+  field: 'fee' | 'fx'
+  method: 'set' | 'add' | 'pct'
+  value: number
 }
 
 export interface Variant {
   name: string
   share: number
-  overrides: PriceOverride[]
+  changes: PriceChange[]
 }
 
 export type VerdictReasonCode = 'gp_down' | 'churn_breach' | 'send_breach' | 'gp_up_by_mde' | 'guardrail_unproven' | 'within_mde' | 'inconclusive'

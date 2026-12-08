@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from app.db import connect
 from app.experiments.analysis import Verdict, bootstrap_diff, cuped, per_customer_metrics, verdict, winsorize
-from app.experiments.models import CONTROL, DecisionRule, ExperimentSpec, PriceOverride, Variant
+from app.experiments.models import CONTROL, DecisionRule, ExperimentSpec, PriceChange, Variant
 from app.experiments.power import cuped_rho, power_at
 from app.experiments.projection import project_annual
 from app.experiments.runner import run_experiment
@@ -50,14 +50,14 @@ SCENARIOS = [
     Scenario(name="A/A", variant=Variant(name="B", share=0.5), duration_days=28, mde_rel=0.03, runs=200),
     Scenario(
         name="Increase",
-        variant=Variant(name="B", share=0.5, overrides=[PriceOverride(fx_delta_bps=15)]),
+        variant=Variant(name="B", share=0.5, changes=[PriceChange(field="fx", method="add", value=15)]),
         duration_days=28,
         mde_rel=0.03,
         runs=200,
     ),
     Scenario(
         name="Cut",
-        variant=Variant(name="B", share=0.5, overrides=[PriceOverride(fx_delta_bps=-15)]),
+        variant=Variant(name="B", share=0.5, changes=[PriceChange(field="fx", method="add", value=-15)]),
         duration_days=28,
         mde_rel=0.03,
         runs=100,
@@ -128,7 +128,7 @@ def calibration_db(conn: duckdb.DuckDBPyConnection, n_customers: int = N_CUSTOME
 
 
 def _is_aa(s: Scenario) -> bool:
-    return not s.variant.overrides
+    return not s.variant.changes
 
 
 def _one_run(conn: duckdb.DuckDBPyConnection, s: Scenario, segment_id: int, seed: int, n_boot: int) -> RunRow:

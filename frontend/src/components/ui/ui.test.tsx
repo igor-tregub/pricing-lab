@@ -1,9 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
-import { Alert, Button, Card, ChapterLabel, Checkbox, CheckboxGroup, Disclosure, EmptyState, Field, IconButton, PageHeader, Tabs, UnitToggle } from './index'
+import { Alert, Button, Card, ChapterLabel, Checkbox, CheckboxGroup, Disclosure, EmptyState, Field, IconButton, PageHeader, Tabs } from './index'
 
 describe('ui components', () => {
   it('Field is found by its label', () => {
@@ -104,16 +104,6 @@ describe('ui components', () => {
     await user.click(screen.getByLabelText('Amount'))
     expect(screen.getByLabelText('Amount')).toBeChecked()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-  })
-
-  it('UnitToggle shows the chosen unit and reports a new one', async () => {
-    const onChange = vi.fn()
-    render(<UnitToggle label="A bulk fee unit" options={[{ value: 'eur', label: '€' }, { value: 'pct', label: '%' }]} value="eur" onChange={onChange} />)
-    const group = screen.getByRole('radiogroup', { name: 'A bulk fee unit' })
-    expect(within(group).getByRole('radio', { name: '€' })).toBeChecked()
-    expect(within(group).getByRole('radio', { name: '%' })).not.toBeChecked()
-    await userEvent.click(within(group).getByRole('radio', { name: '%' }))
-    expect(onChange).toHaveBeenCalledWith('pct')
   })
 
   it('Checkbox toggles when its label is clicked', async () => {

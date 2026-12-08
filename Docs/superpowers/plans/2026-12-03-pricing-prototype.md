@@ -1483,6 +1483,97 @@ Decisions from the owner: % on both fee and FX; bulk row only in the UI; one swi
 - [x] **Step 7:** Implement `UnitToggle` and its style-guide example first, then the types, `resolvePrice`, `setBulk`, the bulk row and `priceSummary`. Run the same command. Expected: PASS.
 - [x] **Step 8:** Run `make test`, `npm run build` and the hero e2e test (it types 15 into "A bulk FX change" in bps mode and must still pass); in the browser, set fee +10% and FX +3% on a variant, check the New columns, save, duplicate and run it, and check the readout; retake the setup screenshot. Commit with `feat(experiments): give a bulk price change as an amount or a percentage`.
 
+## Variant prices as a list of change rules (Task 38)
+
+From the design critique of the price controls (option B). The owner needs bulk and per-corridor changes, each given as a new price, a ± amount or a ± %. Today the bulk row takes a change and corridor rows take a new price, and a corridor's own price silently overrides the bulk change. A variant's prices become an ordered list of rules over a read-only result table that names the rules behind each price.
+
+Decisions from the owner: a rule can cover a list of corridors (empty = all); one field per rule; a new saved shape, with old experiments converted when read; rules apply top to bottom (a new price replaces, ± amount and ± % build on the result so far) and can be reordered; a non-blocking warning on a rule that changes nothing; one task and one PR.
+
+### Task 38: Variant prices as a list of change rules
+
+**Files:**
+- Modify: `backend/app/experiments/models.py` (`PriceChange` replaces `PriceOverride`; `Variant.changes` replaces `overrides`), `backend/app/experiments/validation.py` (`resolve_prices`, rule warnings), `backend/app/experiments/store.py` (specs leave the store in the new shape), `backend/app/experiments/calibration.py`, `frontend/src/api/types.ts`, `frontend/src/lib/experiments.ts`, `frontend/src/pages/ExperimentEdit.tsx`, `frontend/src/pages/ExperimentReadout.tsx` (`priceSummary`), `frontend/src/pages/StyleGuide.tsx`, `frontend/e2e/hero.spec.ts`, `Docs/architecture.md`
+- Create: `frontend/src/components/PriceChangeList.tsx` (rule list and result table; replaces `PriceOverrideTable.tsx`, which is deleted), `frontend/src/components/PriceChangeList.test.tsx`
+- Test: `backend/tests/experiments/test_validation.py`, `test_store.py`, `test_experiments_api.py`, `test_runner.py`, `test_readout.py`, `test_calibration.py`; `frontend/src/lib/experiments.test.ts`, `frontend/src/pages/ExperimentEdit.test.tsx`, `frontend/src/pages/ExperimentReadout.test.tsx`
+- Retake: `Docs/screenshots/experiment-setup.jpg` (`SCREENS=experiment-setup`)
+
+**Interfaces:**
+- Produces (backend model):
+  - `PriceChange(corridor_ids: list[str] = [], field: Literal["fee", "fx"], method: Literal["set", "add", "pct"], value: float)`. `corridor_ids` empty means every targeted corridor. Unknown or repeated corridor ids give a 422. For `field="fx"` with `set` or `add`, `value` must be a whole number (422 otherwise).
+  - `Variant.changes: list[PriceChange] = []`. A `model_validator(mode="before")` on `Variant` reads the old `overrides` key: each old override becomes up to two changes, the fee one first and then the FX one, in the old order. `corridor_id=None` maps to `[]`, `fee_eur`/`fx_margin_bps` to `set`, `*_delta_eur`/`*_delta_bps` to `add` and `*_delta_pct` to `pct`. A spec with both keys gives a 422.
+- Produces (pricing): `resolve_prices(variant, base, corridors)` applies `variant.changes` in list order to each targeted corridor the change covers.
+  - `set` replaces.
+  - `add` adds; the fee result is rounded to the cent.
+  - `pct` uses `apply_pct_fee` / `apply_pct_fx` (unchanged from Task 37, half up).
+  - FX stays an `int`.
+- Produces (warnings, `severity="warning"`, field `variants.<name>.changes.<j>`, j 0-based, message rules 1-based):
+  - "`<name>`: rule `<j+1>` changes nothing: no eligible customers send on its corridors." when none of its corridors are targeted.
+  - "`<name>`: rule `<j+1>` changes nothing: rule `<k+1>` replaces it on `<corridors>`." when, on every targeted corridor it covers, a later `set` on the same field also applies.
+  - "`<name>`: rule `<j+1>` changes nothing." for `add` or `pct` with value 0.
+  - These replace the old per-override "has no effect" warning. The "charges the same as control" warning stays.
+- Produces (store): `store` rows return `spec` as `ExperimentSpec.model_validate(raw).model_dump(mode="json")`, so the API and the UI only ever see `changes`. Stored readouts are not touched (Review Focus 5).
+- Produces (frontend):
+  - `type PriceChange = { corridor_ids: string[]; field: 'fee' | 'fx'; method: 'set' | 'add' | 'pct'; value: number }`.
+  - `resolvePrice(base: PriceCell, changes: PriceChange[]): PriceCell`, same rules as the backend.
+  - `changesBehind(base: PriceCell, changes: PriceChange[], field: 'fee' | 'fx'): number[]` gives the 1-based numbers of the rules that shaped this price: rules applied after the last `set` on that field, that `set` included.
+  - `PriceChangeList({ base, targetedCorridors, value, onChange, name, issues })` shows:
+    - **The rule list.** "Variant A changes", one row per rule:
+      - number;
+      - scope: an "All corridors" option or a multi-select of the targeted corridors;
+      - field: Fee | FX margin;
+      - method: New price | ± amount | ± %;
+      - value: a `NumberCell` whose suffix follows field and method (€, bps, ± €, ± bps, ± %);
+      - "Move up", "Move down" and "Remove" icon buttons;
+      - the rule's warning under it.
+      - An "Add change" button adds `{ corridor_ids: [], field: 'fx', method: 'add', value: 0 }`.
+      - With no rules: "Same as control. Add a change to price this variant."
+    - **The read-only result table.** Corridor, Fee and FX columns, each showing "default → new (+amount, +%)" and "rules 1, 3", or "–" when unchanged.
+  - Accessible names: "`<name>` rule `<n>` corridors", "… field", "… method", "… value", "Move `<name>` rule `<n>` up", and so on.
+  - Built from `components/ui` (`InlineSelect`, `NumberCell`, `IconButton`, `CheckboxGroup` in a popover or `Checkbox` list for the corridor multi-select, `Table`). Any new pattern goes into `components/ui` and the style guide first (CLAUDE.md).
+- Readout: `priceSummary` lists the rules in order, joined by "; ". Examples: "all corridors: FX +3.0%", "UK→PL, UK→RO: fee €1.29", "all corridors: fee +€0.20". "Same as control" when there are none.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-38-price-change-rules`.
+- [x] **Step 2: Write failing backend tests.**
+  - `test_validation.py`:
+    - each method on each field, with the Task 37 rounding cases (FX 1% on 50 gives 51; fee 1% on €2.50 gives €2.53);
+    - list order: all FX +3% then UK→PL FX +5 bps gives 45 → 46 → 51, and in the reverse order 45 → 50 → 52 (51.5 half up);
+    - a `set` after an `add` replaces it;
+    - a change for one corridor leaves the others at default;
+    - 422 for FX `set` 45.5, an unknown corridor, a repeated corridor, and an old `overrides` key next to `changes`;
+    - the three warnings with their exact messages and fields.
+  - `test_store.py`:
+    - a raw stored spec in the old shape (bulk `fx_delta_bps=15`, then UK→PL `fee_eur=1.29, fx_margin_bps=40`) reads back as `[all fx add 15, UK→PL fee set 1.29, UK→PL fx set 40]`;
+    - it resolves to the same prices as before.
+  - `test_experiments_api.py`: a spec with `changes` saves, reads back unchanged and runs; duplicating an old-shape experiment gives a `changes` draft.
+  - Update `test_runner.py`, `test_readout.py` and `test_calibration.py` to the new shape. Readout and calibration numbers must not change.
+- [x] **Step 3:** Run `cd backend && uv run pytest tests/experiments -q`. Expected: FAIL.
+- [x] **Step 4:** Implement the model, the old-shape reader, `resolve_prices`, the warnings and the store normalising; update `calibration.py`. Run the same command. Expected: PASS. Then run `uv run pytest -q`. Expected: all pass, and the byte-identical readout test (Review Focus 5) passes unchanged.
+- [x] **Step 5: Write failing frontend tests.**
+  - `lib/experiments.test.ts`: `resolvePrice` gives the backend's numbers for every Step 2 case, and `changesBehind` gives `[1, 3]` / `[3]` as expected.
+  - `PriceChangeList.test.tsx`:
+    - empty state;
+    - "Add change" adds a rule;
+    - choosing UK→PL and UK→RO, Fee, New price and 1.29 shows "€0.99 → €1.29 (+€0.30, +30.3%)" and "rule 1" on both rows;
+    - moving a rule up changes the result;
+    - "Remove" deletes it;
+    - the suffix follows the method;
+    - a warning passed in `issues` shows under its rule.
+  - `ExperimentEdit.test.tsx`: the variant's rules reach the save payload as `changes`; a loaded experiment shows its rules.
+  - `ExperimentReadout.test.tsx`: "all corridors: FX +3.0%; UK→PL, UK→RO: fee €1.29".
+- [x] **Step 6:** Run `cd frontend && npx vitest run src/lib/experiments.test.ts src/components/PriceChangeList.test.tsx src/pages/ExperimentEdit.test.tsx src/pages/ExperimentReadout.test.tsx`. Expected: FAIL.
+- [x] **Step 7:** Implement any new `components/ui` piece and its style-guide example first, then the types, `resolvePrice`, `changesBehind`, `PriceChangeList`, the editor wiring (pass `variants.<name>.changes.*` warnings through), and `priceSummary`. Delete `PriceOverrideTable.tsx`, and the `UnitToggle` if nothing uses it any more (with its style-guide example). Update the section help text in `ExperimentEdit.tsx`. Run the same command. Expected: PASS.
+- [x] **Step 8:** Update the hero e2e test: add a change, All corridors, FX margin, ± amount, 15. Update `Docs/architecture.md` ("variant price changes").
+- [x] **Step 9: Check everything.**
+  - Run `make test`, `npm run build`, `npm run lint` and the hero e2e test.
+  - In the browser, on a copy of the database:
+    - build all FX +3%, UK→PL FX +5 bps, and UK→PL, UK→RO fee €1.29;
+    - check the result table and its rule numbers, then reorder the rules and check again;
+    - check a dead rule warns;
+    - run the experiment and check the readout line;
+    - open an experiment saved before this change, and duplicate it.
+  - Retake the setup screenshot.
+  - Commit with `feat(experiments): variant prices as a list of change rules`.
+
 ---
 
 ## Self-review notes
