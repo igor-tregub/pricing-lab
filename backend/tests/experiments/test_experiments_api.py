@@ -130,3 +130,30 @@ def test_power(client):
     half = client.post("/api/experiments/power", json={**body, "eligible_share": 0.5}).json()
     assert half["available_per_arm"] == pytest.approx(p["available_per_arm"] / 2, abs=1)
     assert client.post("/api/experiments/power", json={**body, "segment_ids": [99]}).status_code == 404
+
+
+def test_duplicate_a_completed_experiment_as_an_editable_draft(client):
+    eid = client.post("/api/experiments", json=spec()).json()["experiment_id"]
+    assert client.post(f"/api/experiments/{eid}/run").status_code == 200
+    r = client.post(f"/api/experiments/{eid}/duplicate")
+    assert r.status_code == 201
+    copy = r.json()
+    assert copy["experiment_id"] != eid and copy["status"] == "draft" and copy["readout"] is None
+    assert copy["name"] == "Copy of UK fee +€0.50"
+    original = client.get(f"/api/experiments/{eid}").json()["spec"]
+    assert copy["spec"] == {**original, "name": "Copy of UK fee +€0.50"}  # same setup and seed: same split
+    # The copy can be changed and run; the original stays frozen
+    changed = spec(name="UK fee +€0.30", variants=[{"name": "A", "share": 0.5, "overrides": [{"fee_delta_eur": 0.3}]}])
+    assert client.put(f"/api/experiments/{copy['experiment_id']}", json=changed).status_code == 200
+    assert client.post(f"/api/experiments/{copy['experiment_id']}/run").status_code == 200
+    assert client.get(f"/api/experiments/{eid}").json()["spec"] == original
+
+
+def test_duplicate_keeps_the_name_within_80_characters(client):
+    eid = client.post("/api/experiments", json=spec(name="x" * 80)).json()["experiment_id"]
+    name = client.post(f"/api/experiments/{eid}/duplicate").json()["name"]
+    assert name.startswith("Copy of ") and len(name) <= 80
+
+
+def test_duplicate_unknown_experiment_404(client):
+    assert client.post("/api/experiments/999/duplicate").status_code == 404

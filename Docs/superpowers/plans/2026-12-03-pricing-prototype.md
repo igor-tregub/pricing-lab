@@ -1410,6 +1410,28 @@ The owner's readout said "transfers can't yet be shown to fall by less than 5.0%
 - [x] **Step 4:** Implement in `MetricCI`, then pass each guardrail from the readout; add an example to the style guide.
 - [x] **Step 5:** Run `make test`, `npm run build` and the hero e2e test; check experiment 5's readout in the browser; retake the readout screenshot. Commit with `feat(experiments): show the % interval and the guardrail check on each evidence row`.
 
+## Duplicate an experiment (Task 35)
+
+The owner wants to take an existing experiment, change its setup and run it, without re-entering everything.
+
+### Task 35: Duplicate an experiment
+
+**Files:**
+- Create: `frontend/src/lib/useDuplicateExperiment.ts`, `frontend/src/pages/Experiments.test.tsx`
+- Modify: `backend/app/experiments/api.py` (`POST /api/experiments/{id}/duplicate`), `frontend/src/pages/Experiments.tsx`, `frontend/src/pages/ExperimentReadout.tsx`
+- Test: `backend/tests/experiments/test_experiments_api.py`, `frontend/src/pages/ExperimentReadout.test.tsx`
+- Retake: `Docs/screenshots/experiment-readout.jpg`
+
+**Interfaces:**
+- Produces: `POST /api/experiments/{id}/duplicate` → 201, a new draft with the same spec (seed included), named "Copy of <name>" within 80 characters; 404 for an unknown id. Works on drafts and completed experiments; the original is unchanged.
+- UI: a "Duplicate" button in the readout header and a copy icon on each row of the Experiments list; both open the copy in the editor, where it can be changed, saved or run.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-35-duplicate-experiment`.
+- [x] **Step 2:** Write failing tests: duplicate a completed experiment as an editable draft with the same spec and seed, change and run it, the original unchanged; the name within 80 characters; 404; the readout button and the list icon post and open the copy.
+- [x] **Step 3:** Run the tests. Expected: FAIL.
+- [x] **Step 4:** Implement the endpoint, then a shared hook and the two buttons.
+- [x] **Step 5:** Run `make test`, `npm run build` and the hero e2e test; duplicate, change and run an experiment in the browser on a copy of the database; retake the readout screenshot. Commit with `feat(experiments): duplicate an experiment to change and run`.
+
 ---
 
 ## Self-review notes

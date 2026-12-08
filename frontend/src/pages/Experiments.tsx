@@ -4,14 +4,16 @@ import { api } from '../api/client'
 import type { ExperimentSummary } from '../api/types'
 import { DataTable, type Column } from '../components/DataTable'
 import { VerdictBadge } from '../components/VerdictBadge'
-import { Badge, Card, PageHeader } from '../components/ui'
+import { Copy } from 'lucide-react'
+import { Alert, Badge, Card, IconButton, PageHeader } from '../components/ui'
 import { day } from '../lib/format'
+import { useDuplicateExperiment } from '../lib/useDuplicateExperiment'
 
 function href(e: ExperimentSummary): string {
   return e.status === 'draft' ? `/experiments/${e.experiment_id}/edit` : `/experiments/${e.experiment_id}`
 }
 
-const COLUMNS: Column<ExperimentSummary>[] = [
+const BASE_COLUMNS: Column<ExperimentSummary>[] = [
   {
     key: 'name',
     header: 'Experiment',
@@ -55,6 +57,22 @@ const COLUMNS: Column<ExperimentSummary>[] = [
 
 export default function Experiments() {
   const list = useQuery({ queryKey: ['experiments'], queryFn: () => api.get<ExperimentSummary[]>('/api/experiments') })
+  const duplicate = useDuplicateExperiment()
+  const columns: Column<ExperimentSummary>[] = [
+    ...BASE_COLUMNS,
+    {
+      key: 'actions',
+      header: '',
+      render: (e) => (
+        <IconButton
+          icon={Copy}
+          aria-label={`Duplicate ${e.name}`}
+          disabled={duplicate.isPending}
+          onClick={() => duplicate.mutate(e.experiment_id)}
+        />
+      ),
+    },
+  ]
   return (
     <>
       <PageHeader
@@ -68,10 +86,11 @@ export default function Experiments() {
           </Link>
         }
       />
+      {duplicate.isError && <Alert tone="danger" title="Couldn't duplicate the experiment." />}
       <Card>
         <DataTable
           caption="Experiments"
-          columns={COLUMNS}
+          columns={columns}
           rows={list.data ?? []}
           rowKey={(e) => e.experiment_id}
           loading={list.isLoading}
