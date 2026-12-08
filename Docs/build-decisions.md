@@ -904,7 +904,7 @@ The critical and moderate findings of a design critique of menus, buttons and de
 - If wrong: the icons are one field per item in `App.tsx`.
 - Decided by: owner (icons), Claude (which icons, grey headers).
 
-## [Task 33: Venn diagram to scale](superpowers/plans/2026-12-03-pricing-prototype.md#task-33-venn-diagram-to-scale) · PR_LINK
+## [Task 33: Venn diagram to scale](superpowers/plans/2026-12-03-pricing-prototype.md#task-33-venn-diagram-to-scale) · [PR #19](https://github.com/igor-tregub/pricing-lab/pull/19)
 
 The Venn circles are sized by segment, with overlaps to scale where the geometry allows.
 

@@ -575,7 +575,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 33: Venn diagram to scale (2026-12-08)
 
-- **Branch / PR:** `task-33-venn-to-scale`, PR_LINK
+- **Branch / PR:** `task-33-venn-to-scale`, https://github.com/igor-tregub/pricing-lab/pull/19
 - **Built:** `lib/venn.ts` lays out 2–3 circles with areas in proportion to segment sizes and overlaps placed by solving the lens area (exact for two; pairs exact for three, the rest approximate). Counts sit at the deepest point of each region; empty and tiny regions are listed below as buttons. The caption says what is to scale.
 - **Tests:** frontend 140 passed (13 new or rewritten); backend unchanged; build clean; no new lint warnings; `make e2e` hero test passes against a fresh app.
 - **Browser check** (the dev app at 1440 px): UK (28,379) and TOP (6,247) show "To scale" with 3,560 in the overlap; adding Low Germany draws it apart from UK, overlapping TOP, and lists the two empty regions under "No customers:". The segments screenshot was retaken.
