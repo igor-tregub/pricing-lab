@@ -136,7 +136,7 @@ function ProfileCard({ profile, proposal, runId, attrs }: { profile: ClusterProf
 
 export default function Clustering() {
   const [k, setK] = useState(4)
-  const [picked, setPicked] = useState<string[] | null>(null) // null until the user changes it: all attributes
+  const [selected, setSelected] = useState<string[]>([]) // nothing until the user picks: the attributes are a deliberate choice
 
   const attrs = useQuery({ queryKey: ['attributes'], queryFn: () => api.get<Attributes>('/api/segments/attributes') })
   const list = useQuery({ queryKey: ['cluster-attributes'], queryFn: () => api.get<ClusterAttribute[]>('/api/clustering/attributes') })
@@ -145,15 +145,13 @@ export default function Clustering() {
   const run = useMutation({ mutationFn: (body: { k: number; attributes: string[] }) => api.post<ClusterRun>('/api/clustering/run', body) })
   const r = run.data
 
-  const all = list.data?.map((a) => a.name) ?? []
-  const selected = picked ?? all
   const labelOf = (name: string) => attrs.data?.[name]?.label ?? name
   const groups = (Object.keys(GROUP_TITLES) as ClusterAttribute['group'][]).map((g) => ({
     title: GROUP_TITLES[g],
     options: (list.data ?? []).filter((a) => a.group === g).map((a) => ({ value: a.name, label: labelOf(a.name) })),
   }))
   const select = (next: string[]) => {
-    setPicked(next)
+    setSelected(next)
     elbow.reset()
     run.reset()
   }
@@ -173,7 +171,6 @@ export default function Clustering() {
           <CheckboxGroup
             label="Attributes"
             groups={groups}
-            presets={[{ label: 'Behaviour only', values: list.data.filter((a) => a.group === 'behaviour').map((a) => a.name) }]}
             value={selected}
             onChange={select}
             hint={none ? 'Select at least one attribute.' : `${selected.length} selected: ${algo} (${ALGORITHM_NOTE[algo!]}).`}

@@ -1432,6 +1432,57 @@ The owner wants to take an existing experiment, change its setup and run it, wit
 - [x] **Step 4:** Implement the endpoint, then a shared hook and the two buttons.
 - [x] **Step 5:** Run `make test`, `npm run build` and the hero e2e test; duplicate, change and run an experiment in the browser on a copy of the database; retake the readout screenshot. Commit with `feat(experiments): duplicate an experiment to change and run`.
 
+## Clustering starts with nothing selected (Task 36)
+
+The owner wants clustering attributes to be a deliberate choice: step 1 starts with no attribute ticked, and the "All" and "Behaviour only" shortcuts go. The segment rule editor is unchanged.
+
+### Task 36: Clustering attributes start unselected
+
+**Files:**
+- Modify: `frontend/src/pages/Clustering.tsx` (`picked` starts as `[]`; no `presets`), `frontend/src/components/ui/CheckboxGroup.tsx` (drop the "All" button and the `presets` prop; Clustering is its only user), `frontend/src/pages/StyleGuide.tsx` (example without presets), `frontend/e2e/screenshots.spec.ts` (tick every attribute on `/clustering` before the elbow, so the screenshot still shows a run on all attributes)
+- Test: `frontend/src/pages/Clustering.test.tsx`, `frontend/src/components/ui/ui.test.tsx`
+- Retake: `Docs/screenshots/clustering.jpg` (`SCREENS=clustering`)
+
+**Interfaces:**
+- Produces: `CheckboxGroupProps` without `presets`; the component renders the groups and the hint only.
+- UI: on first load every attribute is unticked, the hint reads "Select at least one attribute.", and "Show elbow chart" and "Run clustering" are disabled. Ticking one enables them.
+
+- [x] **Step 1:** From an up-to-date `main`, create the branch `task-36-clustering-unselected`.
+- [x] **Step 2:** Write failing tests: on first load no attribute is checked, both buttons are disabled and the hint shows; ticking "Gender" enables them and the elbow posts `{ attributes: ['gender'] }`; there is no "All" or "Behaviour only" button; `CheckboxGroup` toggles options and renders no buttons. Update the existing tests that relied on everything being ticked (tick the attributes they need first).
+- [x] **Step 3:** Run `cd frontend && npx vitest run src/pages/Clustering.test.tsx src/components/ui/ui.test.tsx`. Expected: FAIL.
+- [x] **Step 4:** Implement: `useState<string[]>([])` in Clustering, remove `selected = picked ?? all`; remove "All" and `presets` from `CheckboxGroup` and the style guide; update the screenshot script.
+- [x] **Step 5:** Run `make test`, `npm run build` and the hero e2e test; check the page in the browser; retake the clustering screenshot. Commit with `feat(clustering): start with no attributes selected`.
+
+## Price changes as an amount or a percentage (Task 37)
+
+The owner wants a variant's bulk price change ("All corridors" row) to be given as an amount (± € fee, ± bps FX) or as a percentage, chosen per field. Corridor rows keep taking a new absolute price.
+
+Decisions from the owner: % on both fee and FX; bulk row only in the UI; one switch per field, starting on € / bps; switching clears that field; input in percent units (3 = +3%), decimals and negatives allowed with no extra cap (the existing price checks catch out-of-range results); the fee rounds to the cent and FX to the nearest whole bps, per corridor; the % is saved in the spec, so edit, duplicate and the readout show it.
+
+### Task 37: Bulk price change as an amount or a percentage
+
+**Files:**
+- Create: `frontend/src/components/ui/UnitToggle.tsx` (exported from `components/ui/index.ts`), `frontend/src/lib/experiments.test.ts`
+- Modify: `backend/app/experiments/models.py` (`PriceOverride`), `backend/app/experiments/validation.py` (`resolve_prices`), `frontend/src/api/types.ts` (`PriceOverride`), `frontend/src/lib/experiments.ts` (`resolvePrice`, `setBulk`), `frontend/src/components/PriceOverrideTable.tsx` (bulk row), `frontend/src/pages/ExperimentReadout.tsx` (`priceSummary`), `frontend/src/pages/StyleGuide.tsx` (UnitToggle example)
+- Test: `backend/tests/experiments/test_validation.py`, `backend/tests/experiments/test_experiments_api.py`, `frontend/src/components/ui/ui.test.tsx`, `frontend/src/pages/ExperimentEdit.test.tsx`, `frontend/src/pages/ExperimentReadout.test.tsx`
+- Retake: `Docs/screenshots/experiment-setup.jpg` (`SCREENS=experiment-setup`)
+
+**Interfaces:**
+- Produces (backend): `PriceOverride.fee_delta_pct: float | None = None`, `PriceOverride.fx_delta_pct: float | None = None`, in percent units. `one_form_per_field` allows at most one of `fee_eur`, `fee_delta_eur`, `fee_delta_pct`, and at most one of `fx_margin_bps`, `fx_delta_bps`, `fx_delta_pct` (422 otherwise). Allowed on any override; the UI only sets them on the bulk one.
+- Produces (rounding, identical in both languages, half up since prices are ≥ 0): fee `floor(fee * (100 + pct) + 0.5) / 100`; FX `floor(fx * (100 + pct) / 100 + 0.5)`. JS uses `Math.round` on the same expressions. Python must not use `round()` here (banker's rounding would differ from the preview at .5).
+- Produces (frontend): `setBulk(overrides: PriceOverride[], patch: BulkPatch): PriceOverride[]`, where `type BulkPatch = Partial<Pick<PriceOverride, 'fee_delta_eur' | 'fee_delta_pct' | 'fx_delta_bps' | 'fx_delta_pct'>>`. It merges the patch into the bulk override, drops null and 0 fields, removes the bulk override when nothing is left, and keeps it first.
+- Produces (UI): `UnitToggle({ label, options: { value: string; label: string }[], value, onChange })`, a two-option segmented control (radio group with accessible name `label`), tokens only. In the bulk row the fee cell has a `UnitToggle` labelled "`<name>` bulk fee unit" with options € and %, and the FX cell one labelled "`<name>` bulk FX unit" with options bps and %. The input keeps its label ("A bulk fee change", "A bulk FX change") and its suffix follows the unit ("± €", "± bps", "± %"); FX in bps stays integer-only, % accepts decimals. A toggle starts on % when the saved override has that field's `_pct`, otherwise on € / bps; switching sets the other form's field to null (clears the value).
+- Readout: `priceSummary` shows "all corridors: fee +10.0%, FX +3.0%" using `signedPct(pct / 100)`.
+
+- [ ] **Step 1:** From an up-to-date `main`, create the branch `task-37-percent-price-change`.
+- [ ] **Step 2:** Write failing backend tests in `test_validation.py`: `fx_delta_pct=3` on 120 bps gives 124; `fx_delta_pct=1` on 50 bps gives 51 (50.5 rounds half up; banker's rounding would give 50); `fee_delta_pct=10` on €2.00 gives €2.20; `fee_delta_pct=1` on €2.50 gives €2.53 (252.5 cents, half up); a corridor's own `fee_eur` still wins over the bulk %; giving `fee_delta_eur` and `fee_delta_pct` together raises; `fee_delta_pct=-150` gives a negative fee that `validate_prices` reports as out of bounds. In `test_experiments_api.py`: a spec with a bulk `fx_delta_pct` saves, reads back unchanged and runs.
+- [ ] **Step 3:** Run `cd backend && uv run pytest tests/experiments/test_validation.py tests/experiments/test_experiments_api.py -v`. Expected: FAIL.
+- [ ] **Step 4:** Implement the two fields, the validator and `resolve_prices`. Run the same command. Expected: PASS.
+- [ ] **Step 5:** Write failing frontend tests: in `lib/experiments.test.ts`, `resolvePrice` gives the same numbers as Step 2's backend cases, and `setBulk` merges, drops empty fields and removes an empty bulk; in `ui.test.tsx`, `UnitToggle` reports the chosen option; in `ExperimentEdit.test.tsx`, switching "A bulk FX unit" to % and typing 3 shows New FX 124 for a 120 bps corridor and saves `{ corridor_id: null, fx_delta_pct: 3 }`, switching back clears the value, and an experiment loaded with `fee_delta_pct` opens with the fee toggle on %; in `ExperimentReadout.test.tsx`, the variant line reads "all corridors: FX +3.0%".
+- [ ] **Step 6:** Run `cd frontend && npx vitest run src/lib/experiments.test.ts src/components/ui/ui.test.tsx src/pages/ExperimentEdit.test.tsx src/pages/ExperimentReadout.test.tsx`. Expected: FAIL.
+- [ ] **Step 7:** Implement `UnitToggle` and its style-guide example first, then the types, `resolvePrice`, `setBulk`, the bulk row and `priceSummary`. Run the same command. Expected: PASS.
+- [ ] **Step 8:** Run `make test`, `npm run build` and the hero e2e test (it types 15 into "A bulk FX change" in bps mode and must still pass); in the browser, set fee +10% and FX +3% on a variant, check the New columns, save, duplicate and run it, and check the readout; retake the setup screenshot. Commit with `feat(experiments): give a bulk price change as an amount or a percentage`.
+
 ---
 
 ## Self-review notes

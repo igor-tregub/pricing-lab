@@ -604,3 +604,12 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Open issues:** none.
 - **Next:** none in the plan.
 
+## Task 36: Clustering attributes start unselected (2026-12-08)
+
+- **Branch / PR:** `task-36-clustering-unselected`, PR link added after opening
+- **Built:** the Clustering page starts with no attribute ticked; "Show elbow chart" and "Run clustering" stay disabled with "Select at least one attribute." until one is picked. The "All" button and the preset shortcuts ("Behaviour only") are gone from `CheckboxGroup`, its only user being Clustering; the style guide example follows.
+- **Tests:** backend 296 passed; frontend 155 passed (1 new, 3 updated); build clean; hero e2e test passes against the branch on port 8001.
+- **Browser check** (a copy of the database on port 8001): the page opens with all 11 attributes unticked and both buttons disabled. The screenshot script now ticks every attribute first; the clustering screenshot was retaken.
+- **Deviations:** not part of the original plan; added as Tasks 36 and 37 after a design session with the owner (D142).
+- **Open issues:** none.
+- **Next:** Task 37 (bulk price change as an amount or a percentage). First step: from an up-to-date `main`, create the branch `task-37-percent-price-change`.

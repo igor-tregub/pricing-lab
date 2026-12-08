@@ -80,7 +80,7 @@ describe('ui components', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Can't launch.")
   })
 
-  it('CheckboxGroup toggles options and applies presets', async () => {
+  it('CheckboxGroup toggles options and has no shortcut buttons', async () => {
     function Demo() {
       const [value, setValue] = useState(['a', 'b', 'c'])
       return (
@@ -90,7 +90,6 @@ describe('ui components', () => {
             { title: 'Behaviour', options: [{ value: 'a', label: 'Amount' }, { value: 'b', label: 'Frequency' }] },
             { title: 'Demographics', options: [{ value: 'c', label: 'Age' }] },
           ]}
-          presets={[{ label: 'Behaviour only', values: ['a', 'b'] }]}
           value={value}
           onChange={setValue}
         />
@@ -102,11 +101,9 @@ describe('ui components', () => {
     expect(screen.getByRole('group', { name: 'Demographics' })).toBeInTheDocument()
     await user.click(screen.getByLabelText('Amount'))
     expect(screen.getByLabelText('Amount')).not.toBeChecked()
-    await user.click(screen.getByRole('button', { name: 'Behaviour only' }))
+    await user.click(screen.getByLabelText('Amount'))
     expect(screen.getByLabelText('Amount')).toBeChecked()
-    expect(screen.getByLabelText('Age')).not.toBeChecked()
-    await user.click(screen.getByRole('button', { name: 'All' }))
-    expect(screen.getByLabelText('Age')).toBeChecked()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('Checkbox toggles when its label is clicked', async () => {
