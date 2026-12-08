@@ -291,6 +291,9 @@ export default function ExperimentEdit() {
     mutationFn: async () => {
       const eid = await save()
       await api.post(`/api/experiments/${eid}/run`, {})
+      // The cache still holds this experiment as a draft (the editor loaded it), and the readout sends drafts back to
+      // the editor: store the completed experiment first, so the readout opens on it.
+      qc.setQueryData(['experiment', String(eid)], await api.get<Experiment>(`/api/experiments/${eid}`))
       return eid
     },
     onSuccess: (eid) => {

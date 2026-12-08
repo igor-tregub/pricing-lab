@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { Eye, EyeOff } from 'lucide-react'
+import { Copy, Eye, EyeOff } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api/client'
 import type { DecisionRule, Estimate, Experiment, GpCurve, Guardrail, MetricKey, PriceResponse, Readout, Segment, TrustChecks } from '../api/types'
 import { MetricCI, type MetricCIProps, type MetricUnit } from '../components/MetricCI'
+import { useDuplicateExperiment } from '../lib/useDuplicateExperiment'
 import { AnnualImpactSection } from '../components/AnnualImpactSection'
 import { ReadoutSummary } from '../components/ReadoutSummary'
 import { SectionHelp } from '../components/SectionHelp'
@@ -299,6 +300,7 @@ export default function ExperimentReadout() {
   const [truth, setTruth] = useState(false)
   const exp = useQuery({ queryKey: ['experiment', id], queryFn: () => api.get<Experiment>(`/api/experiments/${id}`), retry: false })
   const segments = useQuery({ queryKey: ['segments'], queryFn: () => api.get<Segment[]>('/api/segments') })
+  const duplicate = useDuplicateExperiment()
 
   const breadcrumb = (
     <Link to="/experiments" className="text-primary hover:underline">
@@ -356,7 +358,13 @@ export default function ExperimentReadout() {
         breadcrumb={<>{breadcrumb} / <span className="font-mono">{id}</span></>}
         title={exp.data.name}
         status={<Badge tone="info">Completed{exp.data.run_at ? ` · ${day(exp.data.run_at.slice(0, 10))}` : ''}</Badge>}
+        actions={
+          <Button onClick={() => duplicate.mutate(exp.data.experiment_id)} disabled={duplicate.isPending}>
+            <Copy size={16} aria-hidden="true" /> Duplicate
+          </Button>
+        }
       />
+      {duplicate.isError && <Alert tone="danger" title="Couldn't duplicate the experiment." />}
 
       {r.trust && !r.trust.srm.ok && (
         <Alert tone="danger" title="The split doesn't match the plan.">

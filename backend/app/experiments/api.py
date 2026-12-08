@@ -1,4 +1,4 @@
-"""/api/experiments: drafts, validation, power, run, and the stored readout."""
+"""/api/experiments: drafts, duplicates, validation, power, run, and the stored readout."""
 
 import json
 from typing import Annotated, Any
@@ -105,6 +105,14 @@ def delete_experiment(experiment_id: int, conn: Conn) -> Response:
     _get(conn, experiment_id)
     store.delete_experiment(conn, experiment_id)
     return Response(status_code=204)
+
+
+@router.post("/{experiment_id}/duplicate", status_code=201)
+def duplicate_experiment(experiment_id: int, conn: Conn) -> dict[str, Any]:
+    """A new draft with the same setup, seed included (so the same customers land in the same arms), to change and run."""
+    spec = ExperimentSpec.model_validate(_get(conn, experiment_id)["spec"])
+    name = f"Copy of {spec.name}"
+    return store.create_experiment(conn, spec.model_copy(update={"name": name[:80].rstrip()}))
 
 
 @router.post("/{experiment_id}/run")

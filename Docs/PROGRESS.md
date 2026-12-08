@@ -593,3 +593,14 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Open issues:** none.
 - **Next:** none in the plan.
 
+## Task 35: Duplicate an experiment (2026-12-08)
+
+- **Branch / PR:** `task-35-duplicate-experiment`, https://github.com/igor-tregub/pricing-lab/pull/21
+- **Built:** `POST /api/experiments/{id}/duplicate` creates a draft with the same spec and seed, named "Copy of <name>". A "Duplicate" button on the readout and a copy icon on each Experiments row create it and open it in the editor to change and run.
+- **Fix after review:** running a copy (or any saved draft opened in the editor) landed back on the draft instead of its readout: the page cache still held the experiment as a draft for 30 s, and the readout sends drafts to the editor. Run now stores the completed experiment in the cache before navigating.
+- **Tests:** backend 296 passed (3 new); frontend 154 passed (3 new); build clean; no new lint warnings; `make e2e` hero test passes against a fresh app.
+- **Browser check** (a copy of the database on port 8001): duplicating experiment 5 opened "Copy of High-margin corridors, FX +3%" with the segment, split, four FX margins, 56 days and both guardrails filled in; after renaming it and setting UK→NG to 185 bps it ran and completed; experiment 5 was unchanged. After the fix, duplicating, renaming and running a copy opened its readout ("Fix check copy · Completed"). The readout screenshot was retaken.
+- **Deviations:** not a plan task; added as Task 35 (D141). The first e2e and screenshot run failed because the previous scratch server was still shutting down on the same port; both passed on a clean restart.
+- **Open issues:** none.
+- **Next:** none in the plan.
+

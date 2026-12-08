@@ -89,11 +89,23 @@ function setup(trust: Readout['trust'], annual: Readout['variants'][number]['ann
       <MemoryRouter initialEntries={['/experiments/7']}>
         <Routes>
           <Route path="/experiments/:id" element={<ExperimentReadout />} />
+          <Route path="/experiments/:id/edit" element={<h1>Editing draft</h1>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
+
+describe('ExperimentReadout duplicate', () => {
+  it('duplicates the experiment and opens the copy to change and run', async () => {
+    setup(TRUST)
+    vi.mocked(api.post).mockResolvedValue({ experiment_id: 8, status: 'draft' })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Duplicate' }))
+    expect(api.post).toHaveBeenCalledWith('/api/experiments/7/duplicate', {})
+    expect(await screen.findByRole('heading', { name: 'Editing draft' })).toBeInTheDocument()
+  })
+})
 
 describe('ExperimentReadout trust checks', () => {
   it('sums up the checks in one line and opens them on demand', async () => {

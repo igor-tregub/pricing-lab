@@ -922,3 +922,12 @@ Each evidence row shows the interval in % too, and a guardrail row says where it
 - If wrong: none; the line is one component.
 - Decided by: owner (show the % interval), Claude (guardrail line instead of a marker).
 
+## [Task 35: Duplicate an experiment](superpowers/plans/2026-12-03-pricing-prototype.md#task-35-duplicate-an-experiment) · [PR #21](https://github.com/igor-tregub/pricing-lab/pull/21)
+
+Any experiment can be copied as a new draft, changed and run.
+
+**D141. Duplicate copies the whole spec, seed included, into a new draft named "Copy of <name>", and opens it in the editor. It is offered on the readout and on every row of the Experiments list.**
+- Why: keeping the seed puts the same customers in the same arms, so a changed copy differs from the original only by the change. The editor already handles saving and running a draft, so no new screen is needed.
+- If wrong: to get a fresh split instead, the copy would need a new seed; the spec already carries one, so it's a one-line change in the endpoint.
+- Decided by: owner (duplicate, change, run), Claude (keep the seed, where the buttons go, the name).
+
