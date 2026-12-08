@@ -904,3 +904,12 @@ The critical and moderate findings of a design critique of menus, buttons and de
 - If wrong: the icons are one field per item in `App.tsx`.
 - Decided by: owner (icons), Claude (which icons, grey headers).
 
+## [Task 33: Venn diagram to scale](superpowers/plans/2026-12-03-pricing-prototype.md#task-33-venn-diagram-to-scale) · PR_LINK
+
+The Venn circles are sized by segment, with overlaps to scale where the geometry allows.
+
+**D139. The Venn is area-proportional: circle areas match segment sizes; two circles are placed so their overlap area matches too (exact); with three, each pair is placed the same way and the third circle by triangulation, so only circles and pairs are to scale. A region gets its count inside only where a label fits (16 px from every edge); empty and tiny regions are listed below the diagram as buttons. Replaces the canvas's equal circles (D49).**
+- Why: the owner asked for segments at scale. Three circles can't match all seven regions in general, so the caption says the overlaps are approximate and the counts stay exact; listing small regions keeps every region clickable without labels piling up.
+- If wrong: an optimiser over all seven regions (as in venn.js) would get closer for three segments; the layout is one function in `lib/venn.ts`.
+- Decided by: owner (to scale), Claude (method, label rule, captions).
+

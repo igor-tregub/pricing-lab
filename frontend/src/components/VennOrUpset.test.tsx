@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Overlap } from '../api/types'
@@ -21,11 +21,42 @@ const THREE: Overlap = {
 }
 
 describe('VennOrUpset', () => {
-  it('draws a Venn for 3 sets with every region, empty ones as 0', () => {
+  it('draws a Venn for 3 sets with every region reachable, empty ones as 0', () => {
     render(<VennOrUpset overlap={THREE} />)
-    expect(screen.getByText(/not to scale/i)).toBeInTheDocument()
+    expect(screen.getByText(/Circle areas to scale; with three segments the overlaps are approximate/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /customers/ })).toHaveLength(7)
-    expect(screen.getByRole('button', { name: /In High value and Lapsing only: 0 customers/ })).toBeInTheDocument()
+    const empty = screen.getByRole('group', { name: 'Regions with no customers' })
+    expect(within(empty).getByRole('button', { name: /In High value and Lapsing only: 0 customers/ })).toBeInTheDocument()
+  })
+
+  it('sizes each circle by its segment: area in proportion to customers', () => {
+    const { container } = render(<VennOrUpset overlap={THREE} />)
+    const r = [...container.querySelectorAll('circle')].map((c) => Number(c.getAttribute('r')))
+    expect((r[1] / r[0]) ** 2).toBeCloseTo(500 / 300, 2)
+    expect((r[2] / r[0]) ** 2).toBeCloseTo(100 / 300, 2)
+  })
+
+  it('says two segments are fully to scale', () => {
+    const two: Overlap = {
+      customers: 1000,
+      sets: THREE.sets.slice(0, 2),
+      intersections: [{ segment_ids: [2], size: 350 }, { segment_ids: [1, 2], size: 150 }, { segment_ids: [1], size: 150 }],
+    }
+    render(<VennOrUpset overlap={two} />)
+    expect(screen.getByText(/To scale: circle and overlap areas match the counts/)).toBeInTheDocument()
+  })
+
+  it('lists regions too small to label under the diagram, still clickable', async () => {
+    const user = userEvent.setup()
+    const tiny: Overlap = {
+      customers: 30000,
+      sets: [{ segment_id: 1, name: 'Big', size: 28000 }, { segment_id: 2, name: 'Small', size: 60 }],
+      intersections: [{ segment_ids: [1], size: 27960 }, { segment_ids: [1, 2], size: 40 }, { segment_ids: [2], size: 20 }],
+    }
+    render(<VennOrUpset overlap={tiny} />)
+    const list = screen.getByRole('group', { name: 'Regions too small to label' })
+    await user.click(within(list).getByRole('button', { name: /In Big and Small: 40 customers/ }))
+    expect(screen.getByText('Big AND Small')).toBeInTheDocument()
   })
 
   it('shows in-any and in-none against the base', () => {
@@ -49,7 +80,7 @@ describe('VennOrUpset', () => {
       intersections: [...THREE.intersections, { segment_ids: [4], size: 40 }],
     }
     render(<VennOrUpset overlap={four} />)
-    expect(screen.queryByText(/not to scale/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/to scale/i)).not.toBeInTheDocument()
     expect(screen.getByText(/6 of 15 combinations/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /customers in exactly/ })).toHaveLength(6)
   })

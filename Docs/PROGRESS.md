@@ -572,3 +572,14 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 - **Deviations:** not a plan task; added as Task 32. The union-size bug was found while building the corridor filter (D134). See D131–D138.
 - **Open issues:** the minor findings of the critique (breadcrumbs with ids, duplicate Edit link, cluster names, help panels that push content down, repeated "How to read this" names) are not in this task.
 - **Next:** none in the plan.
+
+## Task 33: Venn diagram to scale (2026-12-08)
+
+- **Branch / PR:** `task-33-venn-to-scale`, PR_LINK
+- **Built:** `lib/venn.ts` lays out 2–3 circles with areas in proportion to segment sizes and overlaps placed by solving the lens area (exact for two; pairs exact for three, the rest approximate). Counts sit at the deepest point of each region; empty and tiny regions are listed below as buttons. The caption says what is to scale.
+- **Tests:** frontend 140 passed (13 new or rewritten); backend unchanged; build clean; no new lint warnings; `make e2e` hero test passes against a fresh app.
+- **Browser check** (the dev app at 1440 px): UK (28,379) and TOP (6,247) show "To scale" with 3,560 in the overlap; adding Low Germany draws it apart from UK, overlapping TOP, and lists the two empty regions under "No customers:". The segments screenshot was retaken.
+- **Deviations:** not a plan task; added as Task 33 (D139).
+- **Open issues:** with three segments the drawn triple and single regions are approximate.
+- **Next:** none in the plan.
+

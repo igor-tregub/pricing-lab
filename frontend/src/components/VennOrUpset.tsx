@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Overlap } from '../api/types'
 import { count, pct } from '../lib/format'
 import { COLORS, SEGMENT_COLORS, SEGMENT_FILL_OPACITY } from '../lib/tokens'
+import { layoutVenn } from '../lib/venn'
 
 /**
- * Overlap of 2–8 segments, drawn as canvas boards 5–6: an equal-circle Venn for 2–3 segments
- * ("not to scale": the counts are the data), an UpSet chart of exact combinations for 4–8.
+ * Overlap of 2–8 segments: a Venn for 2–3 segments with circle areas to scale (D139; exact for two, overlaps
+ * approximate for three), an UpSet chart of exact combinations for 4–8.
  * Each customer is in exactly one region/column, so regions add up to "in any segment".
  */
 export interface VennOrUpsetProps {
@@ -45,36 +46,40 @@ function fill(color: string): string {
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${SEGMENT_FILL_OPACITY})`
 }
 
-// Fixed geometry from the canvas, in px.
-const VENN = {
-  2: {
-    w: 320,
-    h: 200,
-    circles: [
-      { cx: 120, cy: 100, r: 90 },
-      { cx: 200, cy: 100, r: 90 },
-    ],
-    labels: { 1: [78, 100], 3: [160, 100], 2: [242, 100] } as Record<number, [number, number]>,
-  },
-  3: {
-    w: 480,
-    h: 420,
-    circles: [
-      { cx: 180, cy: 160, r: 130 },
-      { cx: 300, cy: 160, r: 130 },
-      { cx: 240, cy: 264, r: 130 },
-    ],
-    labels: { 1: [120, 128], 2: [360, 128], 4: [240, 340], 3: [240, 104], 5: [172, 238], 6: [308, 238], 7: [240, 186] } as Record<
-      number,
-      [number, number]
-    >,
-  },
-}
+const VENN_BOX = { width: 480, height: 360 }
 
 function Venn({ o, picked, pick }: { o: Overlap; picked: number | null; pick: (m: number) => void }) {
   const names = o.sets.map((s) => s.name)
-  const g = VENN[o.sets.length as 2 | 3]
   const sizes = new Map(regions(o).map((r) => [r.mask, r.size]))
+  const layout = useMemo(() => layoutVenn(o.sets.map((s) => s.size), new Map(regions(o).map((r) => [r.mask, r.size])), VENN_BOX), [o])
+  const masks = Array.from({ length: 2 ** o.sets.length - 1 }, (_, i) => i + 1)
+  const unlabelled = masks.filter((m) => !layout.labels.has(m))
+  const regionButton = (mask: number, inside: boolean) => {
+    const n = sizes.get(mask) ?? 0
+    const selected = picked === mask
+    const p = layout.labels.get(mask)
+    return (
+      <button
+        key={mask}
+        type="button"
+        aria-pressed={selected}
+        aria-label={`${regionTitle(mask, names)}: ${count(n)} customers`}
+        onClick={() => pick(mask)}
+        className={
+          inside
+            ? `absolute flex h-11 min-w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 px-2.5 text-[15px] ${
+                selected ? 'border-ink bg-surface font-bold shadow-sm' : 'border-transparent font-semibold hover:border-line-strong'
+              } text-ink`
+            : `h-8 rounded-full border px-3 text-control ${
+                selected ? 'border-ink bg-surface font-bold' : 'border-line-strong bg-surface font-medium hover:bg-canvas'
+              } ${n === 0 ? 'text-ink-subtle' : 'text-ink'}`
+        }
+        style={inside && p ? { left: p.x, top: p.y } : undefined}
+      >
+        {inside ? count(n) : `${regionTitle(mask, names)}: ${count(n)}`}
+      </button>
+    )
+  }
   return (
     <div className="flex flex-col items-center gap-2">
       <div className="flex flex-wrap justify-center gap-4">
@@ -85,34 +90,31 @@ function Venn({ o, picked, pick }: { o: Overlap; picked: number | null; pick: (m
           </span>
         ))}
       </div>
-      <div className="relative" style={{ width: g.w, height: g.h }}>
-        <svg width={g.w} height={g.h} viewBox={`0 0 ${g.w} ${g.h}`} aria-hidden className="absolute inset-0">
-          {g.circles.map((c, i) => (
-            <circle key={i} {...c} fill={fill(SEGMENT_COLORS[i])} stroke={SEGMENT_COLORS[i]} strokeWidth={2} />
+      <div className="relative" style={{ width: layout.width, height: layout.height }}>
+        <svg width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden className="absolute inset-0">
+          {layout.circles.map((c, i) => (
+            <circle key={i} cx={c.cx} cy={c.cy} r={c.r} fill={fill(SEGMENT_COLORS[i])} stroke={SEGMENT_COLORS[i]} strokeWidth={2} />
           ))}
         </svg>
-        {Object.entries(g.labels).map(([m, [x, y]]) => {
-          const mask = Number(m)
-          const n = sizes.get(mask) ?? 0
-          const selected = picked === mask
-          return (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={selected}
-              aria-label={`${regionTitle(mask, names)}: ${count(n)} customers`}
-              onClick={() => pick(mask)}
-              className={`absolute flex h-11 min-w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 px-2.5 text-[15px] ${
-                selected ? 'border-ink bg-surface font-bold shadow-sm' : 'border-transparent font-semibold hover:border-line-strong'
-              } ${n === 0 ? 'text-ink-subtle' : 'text-ink'}`}
-              style={{ left: x, top: y }}
-            >
-              {count(n)}
-            </button>
-          )
-        })}
+        {masks.filter((m) => layout.labels.has(m)).map((m) => regionButton(m, true))}
       </div>
-      <span className="text-control text-ink-muted">Not to scale: the counts carry the size.</span>
+      {[
+        { label: 'Regions with no customers', caption: 'No customers:', masks: unlabelled.filter((m) => !sizes.get(m)) },
+        { label: 'Regions too small to label', caption: 'Too small to label:', masks: unlabelled.filter((m) => sizes.get(m)) },
+      ].map(
+        (g) =>
+          g.masks.length > 0 && (
+            <div key={g.label} role="group" aria-label={g.label} className="flex flex-wrap items-center justify-center gap-2">
+              <span className="text-control text-ink-muted">{g.caption}</span>
+              {g.masks.map((m) => regionButton(m, false))}
+            </div>
+          ),
+      )}
+      <span className="text-control text-ink-muted">
+        {layout.exact
+          ? 'To scale: circle and overlap areas match the counts.'
+          : 'Circle areas to scale; with three segments the overlaps are approximate. The counts are exact.'}
+      </span>
     </div>
   )
 }
