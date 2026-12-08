@@ -54,10 +54,22 @@ function Venn({ o, picked, pick }: { o: Overlap; picked: number | null; pick: (m
   const layout = useMemo(() => layoutVenn(o.sets.map((s) => s.size), new Map(regions(o).map((r) => [r.mask, r.size])), VENN_BOX), [o])
   const masks = Array.from({ length: 2 ** o.sets.length - 1 }, (_, i) => i + 1)
   const unlabelled = masks.filter((m) => !layout.labels.has(m))
-  const regionButton = (mask: number, inside: boolean) => {
+  type Place = 'inside' | 'outside' | 'list'
+  const regionButton = (mask: number, place: Place) => {
     const n = sizes.get(mask) ?? 0
     const selected = picked === mask
     const p = layout.labels.get(mask)
+    const look: Record<Place, string> = {
+      inside: `absolute flex h-11 min-w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 px-2.5 text-[15px] ${
+        selected ? 'border-ink bg-surface font-bold shadow-sm' : 'border-transparent font-semibold hover:border-line-strong'
+      } text-ink`,
+      outside: `absolute flex h-[30px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border bg-surface px-2.5 text-[15px] text-ink ${
+        selected ? 'border-2 border-ink font-bold' : 'border-line-strong font-semibold hover:bg-canvas'
+      }`,
+      list: `h-8 rounded-full border px-3 text-control ${
+        selected ? 'border-ink bg-surface font-bold' : 'border-line-strong bg-surface font-medium hover:bg-canvas'
+      } ${n === 0 ? 'text-ink-subtle' : 'text-ink'}`,
+    }
     return (
       <button
         key={mask}
@@ -65,18 +77,10 @@ function Venn({ o, picked, pick }: { o: Overlap; picked: number | null; pick: (m
         aria-pressed={selected}
         aria-label={`${regionTitle(mask, names)}: ${count(n)} customers`}
         onClick={() => pick(mask)}
-        className={
-          inside
-            ? `absolute flex h-11 min-w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 px-2.5 text-[15px] ${
-                selected ? 'border-ink bg-surface font-bold shadow-sm' : 'border-transparent font-semibold hover:border-line-strong'
-              } text-ink`
-            : `h-8 rounded-full border px-3 text-control ${
-                selected ? 'border-ink bg-surface font-bold' : 'border-line-strong bg-surface font-medium hover:bg-canvas'
-              } ${n === 0 ? 'text-ink-subtle' : 'text-ink'}`
-        }
-        style={inside && p ? { left: p.x, top: p.y } : undefined}
+        className={look[place]}
+        style={place !== 'list' && p ? { left: p.x, top: p.y } : undefined}
       >
-        {inside ? count(n) : `${regionTitle(mask, names)}: ${count(n)}`}
+        {place === 'list' ? `${regionTitle(mask, names)}: ${count(n)}` : count(n)}
       </button>
     )
   }
@@ -95,18 +99,24 @@ function Venn({ o, picked, pick }: { o: Overlap; picked: number | null; pick: (m
           {layout.circles.map((c, i) => (
             <circle key={i} cx={c.cx} cy={c.cy} r={c.r} fill={fill(SEGMENT_COLORS[i])} stroke={SEGMENT_COLORS[i]} strokeWidth={2} />
           ))}
+          {[...layout.labels].filter(([, l]) => !l.inside).map(([m, l]) => (
+            <g key={m}>
+              <line x1={l.anchor.x} y1={l.anchor.y} x2={l.x} y2={l.y} stroke={COLORS.inkMuted} strokeWidth={1} />
+              <circle cx={l.anchor.x} cy={l.anchor.y} r={2.5} fill={COLORS.inkMuted} />
+            </g>
+          ))}
         </svg>
-        {masks.filter((m) => layout.labels.has(m)).map((m) => regionButton(m, true))}
+        {[...layout.labels].map(([m, l]) => regionButton(m, l.inside ? 'inside' : 'outside'))}
       </div>
       {[
         { label: 'Regions with no customers', caption: 'No customers:', masks: unlabelled.filter((m) => !sizes.get(m)) },
-        { label: 'Regions too small to label', caption: 'Too small to label:', masks: unlabelled.filter((m) => sizes.get(m)) },
+        { label: 'Regions too small to draw', caption: 'Too small to draw:', masks: unlabelled.filter((m) => sizes.get(m)) },
       ].map(
         (g) =>
           g.masks.length > 0 && (
             <div key={g.label} role="group" aria-label={g.label} className="flex flex-wrap items-center justify-center gap-2">
               <span className="text-control text-ink-muted">{g.caption}</span>
-              {g.masks.map((m) => regionButton(m, false))}
+              {g.masks.map((m) => regionButton(m, 'list'))}
             </div>
           ),
       )}

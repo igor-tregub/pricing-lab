@@ -908,8 +908,8 @@ The critical and moderate findings of a design critique of menus, buttons and de
 
 The Venn circles are sized by segment, with overlaps to scale where the geometry allows.
 
-**D139. The Venn is area-proportional: circle areas match segment sizes; two circles are placed so their overlap area matches too (exact); with three, each pair is placed the same way and the third circle by triangulation, so only circles and pairs are to scale. A region gets its count inside only where a label fits (16 px from every edge); empty and tiny regions are listed below the diagram as buttons. Replaces the canvas's equal circles (D49).**
-- Why: the owner asked for segments at scale. Three circles can't match all seven regions in general, so the caption says the overlaps are approximate and the counts stay exact; listing small regions keeps every region clickable without labels piling up.
+**D139. The Venn is area-proportional: circle areas match segment sizes; two circles are placed so their overlap area matches too (exact); with three, each pair is placed the same way and the third circle by triangulation, so only circles and pairs are to scale. A count goes inside its region only when the whole number fits there; otherwise it sits outside the circles in a bordered pill, with a leader line from the region's deepest point. Leaders cross no count and keep 14 px from each other; every placement order is tried, so the result doesn't depend on the order regions arrive in. Regions with no customers are listed below the diagram. Replaces the canvas's equal circles (D49).**
+- Why: the owner asked for segments at scale, and for counts that don't fit to be shown outside. Three circles can't match all seven regions in general, so the caption says the overlaps are approximate and the counts stay exact. The circles shrink to leave room when any count goes outside.
 - If wrong: an optimiser over all seven regions (as in venn.js) would get closer for three segments; the layout is one function in `lib/venn.ts`.
-- Decided by: owner (to scale), Claude (method, label rule, captions).
+- Decided by: owner (to scale; counts that don't fit outside), Claude (method, leader rules, captions).
 

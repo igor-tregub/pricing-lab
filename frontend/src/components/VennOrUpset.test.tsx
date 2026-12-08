@@ -46,16 +46,17 @@ describe('VennOrUpset', () => {
     expect(screen.getByText(/To scale: circle and overlap areas match the counts/)).toBeInTheDocument()
   })
 
-  it('lists regions too small to label under the diagram, still clickable', async () => {
+  it('shows counts that do not fit outside the circles, with a leader line, still clickable', async () => {
     const user = userEvent.setup()
     const tiny: Overlap = {
       customers: 30000,
       sets: [{ segment_id: 1, name: 'Big', size: 28000 }, { segment_id: 2, name: 'Small', size: 60 }],
       intersections: [{ segment_ids: [1], size: 27960 }, { segment_ids: [1, 2], size: 40 }, { segment_ids: [2], size: 20 }],
     }
-    render(<VennOrUpset overlap={tiny} />)
-    const list = screen.getByRole('group', { name: 'Regions too small to label' })
-    await user.click(within(list).getByRole('button', { name: /In Big and Small: 40 customers/ }))
+    const { container } = render(<VennOrUpset overlap={tiny} />)
+    expect(screen.queryByRole('group', { name: /too small/i })).not.toBeInTheDocument()
+    expect(container.querySelectorAll('line')).toHaveLength(2)
+    await user.click(screen.getByRole('button', { name: /In Big and Small: 40 customers/ }))
     expect(screen.getByText('Big AND Small')).toBeInTheDocument()
   })
 

@@ -1377,14 +1377,14 @@ The owner asked for the Venn circles to be sized by segment. The equal circles o
 - Retake: `Docs/screenshots/segments.jpg` (`SCREENS=segments`)
 
 **Interfaces:**
-- Produces: `layoutVenn(sizes, regions, box?, labelRoom?) → { width, height, circles, labels, exact }`; `lensArea`, `distanceForOverlap`, `maskAt`.
+- Produces: `layoutVenn(sizes, regions, box?) → { width, height, circles, labels, exact }`, each label `{ x, y, inside, anchor, box }`; `lensArea`, `distanceForOverlap`, `maskAt`, `labelBox`.
 - UI:
   - Circle areas in proportion to segment sizes. With two segments the overlap area is exact too; with three, each pair's overlap is placed exactly where the three distances form a triangle, and the caption says the overlaps are approximate.
-  - Each region's count sits at the point deepest inside it. Regions with no customers are listed under "No customers:", and regions too small for a label under "Too small to label:", as the same clickable buttons.
+  - A region's count sits inside it when the whole number fits; otherwise outside the circles in a bordered pill with a leader line to the region (leaders cross no count and keep clear of each other). Regions with no customers are listed under "No customers:" as clickable buttons.
   - Caption: "To scale: circle and overlap areas match the counts." (two) or "Circle areas to scale; with three segments the overlaps are approximate. The counts are exact." (three).
 
 - [x] **Step 1:** From an up-to-date `main`, create the branch `task-33-venn-to-scale`.
-- [x] **Step 2:** Write failing tests: lens area and its inverse; circle areas proportional; a two-segment overlap within 5% when measured on a pixel grid; disjoint and nested cases; pair overlaps for three within 7%; labels inside their regions; empty and small regions listed and clickable.
+- [x] **Step 2:** Write failing tests: lens area and its inverse; circle areas proportional; a two-segment overlap within 5% when measured on a pixel grid; disjoint and nested cases; pair overlaps for three within 7%; counts inside only when they fit whole; outside counts clear of the circles, their leaders crossing no count and clear of each other in any region order; empty regions listed and clickable.
 - [x] **Step 3:** Run the tests. Expected: FAIL.
 - [x] **Step 4:** Implement the layout, then the component.
 - [x] **Step 5:** Run `make test`, `npm run build` and the hero e2e test; check 2 and 3 segments in the browser; retake the segments screenshot. Commit with `feat(segments): Venn diagram to scale`.
