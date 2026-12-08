@@ -626,7 +626,7 @@ One entry per task, newest last. See the team workflow at the top of `Docs/super
 
 ## Task 38: Variant prices as a list of change rules (2026-12-08)
 
-- **Branch / PR:** `task-38-price-change-rules`, PR link added after opening
+- **Branch / PR:** `task-38-price-change-rules`, https://github.com/igor-tregub/pricing-lab/pull/24
 - **Built:** a variant's prices are now an ordered list of rules (`PriceChange`: corridors or all, fee or FX, new price / ± amount / ± %, value), applied top to bottom. Specs saved with the old `overrides` are read as rules everywhere they leave the store, so old readouts and duplicates keep working with no migration. Rules that change nothing get a warning. The editor's price table is replaced by `PriceChangeList`: rule rows with move up/down and remove, and a read-only result table showing "€0.99 → €1.29 (+€0.30, +30.3%) · rule 3". The readout lists the rules. `PriceOverrideTable` and Task 37's `UnitToggle` are gone.
 - **Tests:** backend 328 passed (stored readouts and calibration unchanged); frontend 183 passed; build clean; lint shows only the two existing warnings; hero e2e test passes against the branch on port 8001.
 - **Browser check** (a copy of the real database on port 8001):

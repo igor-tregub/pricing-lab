@@ -954,7 +954,7 @@ A variant's bulk price change can be given per field as an amount (€ or bps) o
 - If wrong: corridor rows could get the switch later with no backend change.
 - Decided by: owner (bulk row, per-field switch, default unit, clear on switch), Claude (API accepts it on any override).
 
-## [Task 38: Variant prices as a list of change rules](superpowers/plans/2026-12-03-pricing-prototype.md#task-38-variant-prices-as-a-list-of-change-rules) · PR link added after opening
+## [Task 38: Variant prices as a list of change rules](superpowers/plans/2026-12-03-pricing-prototype.md#task-38-variant-prices-as-a-list-of-change-rules) · [PR #24](https://github.com/igor-tregub/pricing-lab/pull/24)
 
 A variant's prices become an ordered list of change rules over a read-only result table.
 
